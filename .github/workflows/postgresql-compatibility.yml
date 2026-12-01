@@ -5,6 +5,7 @@ on:
     branches: [feature/postgresql-support]
     paths:
       - 'tools/Rock.PostgreSql.Compatibility/**'
+      - 'Rock/Data/Database/**'
       - '.github/workflows/postgresql-compatibility.yml'
 permissions:
   contents: read
