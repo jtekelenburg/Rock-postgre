@@ -14,8 +14,7 @@
 // limitations under the License.
 // </copyright>
 //
-using System.Data.SqlClient;
-using System.Diagnostics;
+using System.Linq;
 
 using Rock.Configuration;
 using Rock.Data;
@@ -35,37 +34,28 @@ namespace Rock.Tasks
         {
             using ( var rockContext = RockApp.Current.CreateRockContext() )
             {
-                var sql = @"
-DECLARE @batchId INT
-DECLARE @batchSize INT
-DECLARE @results INT
-DECLARE @prefix varchar(10)
-DECLARE @workflowTypeId INT
+                var isPostgreSql = rockContext.DatabaseEngine == global::Rock.Data.Database.RockDatabaseType.PostgreSql;
+                var boundsSql = isPostgreSql
+                    ? @"SELECT MAX(""Id"") FROM ""Workflow"" WHERE ""WorkflowTypeId"" = @p0"
+                    : "SELECT MAX([Id]) FROM [Workflow] WHERE [WorkflowTypeId] = @p0";
+                var maxId = rockContext.Database.SqlQuery<int?>( boundsSql, message.WorkflowTypeId ).SingleOrDefault();
+                if ( !maxId.HasValue ) return;
 
-SET @results = 1
-SET @batchSize = 10000
-SET @batchId = 0
-SET @prefix = @PrefixValue
-SET @workflowTypeId = @WorkflowTypeIdValue
+                const int batchSize = 10000;
+                var sql = isPostgreSql
+                    ? @"UPDATE ""Workflow""
+                        SET ""WorkflowId"" = COALESCE( CAST(@p0 AS varchar(10)) || RIGHT('00000' || LEFT(CAST(""WorkflowIdNumber"" AS text), 5), 5), '' )
+                        WHERE ""WorkflowTypeId"" = @p1 AND ""Id"" > @p2 AND ""Id"" <= @p3"
+                    : @"UPDATE [Workflow]
+                        SET [WorkflowId] = COALESCE( CAST(@p0 AS varchar(10)) + RIGHT('00000' + CAST([WorkflowIdNumber] AS varchar(5)), 5), '' )
+                        WHERE [WorkflowTypeId] = @p1 AND [Id] > @p2 AND [Id] <= @p3";
 
--- when 0 rows returned, exit the loop
-WHILE (@results > 0)
-	BEGIN
-		UPDATE Workflow
-		SET WorkflowId = COALESCE( @Prefix + RIGHT( '00000' + CAST( Workflow.[WorkflowIdNumber] AS varchar(5) ), 5 ), '' )
-		WHERE WorkflowTypeId = @WorkflowTypeId
-		AND (Workflow.Id > @batchId
-		AND Workflow.Id <= @batchId + @batchSize)
-	
-		SET @results = @@ROWCOUNT
-	
-		-- next batch
-		SET @batchId = @batchId + @batchSize
-	END
-";
-                var result = rockContext.Database.ExecuteSqlCommand( sql,
-                    new SqlParameter( "@PrefixValue", message.Prefix ?? string.Empty ),
-                    new SqlParameter( "@WorkflowTypeIdValue", message.WorkflowTypeId ) );
+                for ( long lower = 0; lower < maxId.Value; lower += batchSize )
+                {
+                    var upper = (int)System.Math.Min( lower + batchSize, maxId.Value );
+                    rockContext.Database.ExecuteSqlCommand( sql,
+                        message.Prefix ?? string.Empty, message.WorkflowTypeId, (int)lower, upper );
+                }
             }
         }
 
