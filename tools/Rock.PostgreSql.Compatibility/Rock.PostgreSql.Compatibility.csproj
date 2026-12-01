@@ -23,4 +23,9 @@
     <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlEfStorageMetadataReader.cs" Link="Schema/PostgreSqlEfStorageMetadataReader.cs" />
     <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlEfRelationshipReader.cs" Link="Schema/PostgreSqlEfRelationshipReader.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlIdentifierNormalizer.cs" Link="Schema/PostgreSqlIdentifierNormalizer.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSchemaManager.cs" Link="Schema/PostgreSqlSchemaManager.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlIdentitySequence.cs" Link="Schema/PostgreSqlIdentitySequence.cs" />
+  </ItemGroup>
 </Project>
