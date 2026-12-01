@@ -13,4 +13,14 @@
     <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
     <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Rock/Data/Database/IRockDatabaseDialect.cs" Link="Schema/IRockDatabaseDialect.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlDatabaseDialect.cs" Link="Schema/PostgreSqlDatabaseDialect.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSchemaDefinition.cs" Link="Schema/PostgreSqlSchemaDefinition.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSchemaTypeMapper.cs" Link="Schema/PostgreSqlSchemaTypeMapper.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSchemaGenerator.cs" Link="Schema/PostgreSqlSchemaGenerator.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlConstraintGenerator.cs" Link="Schema/PostgreSqlConstraintGenerator.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlEfStorageMetadataReader.cs" Link="Schema/PostgreSqlEfStorageMetadataReader.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlEfRelationshipReader.cs" Link="Schema/PostgreSqlEfRelationshipReader.cs" />
+  </ItemGroup>
 </Project>
