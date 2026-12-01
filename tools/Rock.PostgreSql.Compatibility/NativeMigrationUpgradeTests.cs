@@ -32,6 +32,7 @@ namespace Rock.PostgreSql.Compatibility
                         foreach (var statement in generator.Generate(new[] { operation }, "17.0"))
                         {
                             Assert.IsFalse(statement.SuppressTransaction);
+                            Console.WriteLine(statement.Sql);
                             cmd.CommandText = statement.Sql;
                             cmd.ExecuteNonQuery();
                         }
@@ -46,9 +47,28 @@ namespace Rock.PostgreSql.Compatibility
                     var index = new CreateIndexOperation { Table = table, Name = "IX_Rating", IsUnique = true };
                     index.Columns.Add("Rating");
                     apply(index);
-                    cmd.CommandText = "SELECT count(*) FROM pg_indexes WHERE schemaname = '" + schema + "' AND indexname = 'IX_Rating'";
-                    Assert.AreEqual(1L, (long)cmd.ExecuteScalar());
+                    // Verify the actual index semantics, not a provider-specific physical name.
+                    cmd.CommandText = "SELECT i.relname FROM pg_index x "
+                        + "JOIN pg_class t ON t.oid = x.indrelid "
+                        + "JOIN pg_namespace n ON n.oid = t.relnamespace "
+                        + "JOIN pg_class i ON i.oid = x.indexrelid "
+                        + "JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = x.indkey[0] "
+                        + "WHERE n.nspname = '" + schema + "' AND t.relname = 'Example' "
+                        + "AND x.indisunique AND x.indisvalid AND NOT x.indisprimary "
+                        + "AND x.indnkeyatts = 1 AND x.indnatts = 1 AND x.indpred IS NULL AND a.attname = 'Rating'";
+                    string physicalName;
+                    using (var reader = cmd.ExecuteReader())
+                    {
+                        Assert.IsTrue(reader.Read(), "Expected a valid unique Rating index.");
+                        physicalName = reader.GetString(0);
+                        Assert.IsFalse(reader.Read(), "Unexpected duplicate Rating indexes.");
+                    }
+                    Console.WriteLine("Physical index name: " + physicalName);
+                    var catalogQuery = cmd.CommandText;
+                    // Use the original logical name to verify the provider's inverse operation.
                     apply(new DropIndexOperation { Table = table, Name = "IX_Rating" });
+                    cmd.CommandText = catalogQuery;
+                    Assert.IsNull(cmd.ExecuteScalar(), "DropIndex did not remove the Rating index.");
                     apply(new DropColumnOperation(table, "Rating"));
                     cmd.CommandText = "SELECT count(*) FROM information_schema.columns WHERE table_schema = '" + schema + "' AND table_name = 'Example' AND column_name = 'Rating'";
                     Assert.AreEqual(0L, (long)cmd.ExecuteScalar());
