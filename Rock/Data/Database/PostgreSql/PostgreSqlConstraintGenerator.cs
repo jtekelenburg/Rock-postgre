@@ -21,12 +21,12 @@ namespace Rock.Data.Database.PostgreSql
         }
         internal string CreateIndex(string schema, string table, string name, IEnumerable<string> columns, bool unique = false)
         {
-            return "CREATE " + (unique ? "UNIQUE " : "") + "INDEX " + Q(name)
+            return "CREATE " + (unique ? "UNIQUE " : "") + "INDEX " + Q(PostgreSqlIdentifierNormalizer.NormalizeGeneratedName(name))
                 + " ON " + Table(schema, table) + " (" + Columns(columns) + ");";
         }
         internal string AddUnique(string schema, string table, string name, IEnumerable<string> columns)
         {
-            return "ALTER TABLE " + Table(schema, table) + " ADD CONSTRAINT " + Q(name)
+            return "ALTER TABLE " + Table(schema, table) + " ADD CONSTRAINT " + Q(PostgreSqlIdentifierNormalizer.NormalizeGeneratedName(name))
                 + " UNIQUE (" + Columns(columns) + ");";
         }
         internal string AddForeignKey(string schema, string table, string name, IEnumerable<string> columns,
@@ -46,7 +46,7 @@ namespace Rock.Data.Database.PostgreSql
                 case PostgreSqlDeleteAction.SetDefault: delete = "SET DEFAULT"; break;
                 default: throw new ArgumentOutOfRangeException(nameof(action));
             }
-            return "ALTER TABLE " + Table(schema, table) + " ADD CONSTRAINT " + Q(name)
+            return "ALTER TABLE " + Table(schema, table) + " ADD CONSTRAINT " + Q(PostgreSqlIdentifierNormalizer.NormalizeGeneratedName(name))
                 + " FOREIGN KEY (" + Columns(source) + ") REFERENCES " + Table(targetSchema, targetTable)
                 + " (" + Columns(target) + ") ON DELETE " + delete + ";";
         }
