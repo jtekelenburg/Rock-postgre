@@ -122,6 +122,21 @@ IF OBJECT_ID( N'[dbo].[__MigrationHistory]', N'U' ) IS NOT NULL
     /// <exception cref="SqlMigrationException">Thrown when startup must stop: invalid migrations, a missing database outside development, a lock timeout, a database older than the baseline, or a failed migration.</exception>
     public static SqlMigrationRunResult Run( SqlMigrationRunnerOptions options )
     {
+        if ( options == null ) throw new ArgumentNullException( nameof( options ) );
+
+        switch ( options.DatabaseType )
+        {
+            case Rock.Data.Database.RockDatabaseType.SqlServer:
+                return RunSqlServer( options );
+            case Rock.Data.Database.RockDatabaseType.PostgreSql:
+                throw new NotSupportedException( "PostgreSQL migrations require a verified baseline, history and locking implementation before startup is enabled." );
+            default:
+                throw new ArgumentOutOfRangeException( nameof( options.DatabaseType ) );
+        }
+    }
+
+    private static SqlMigrationRunResult RunSqlServer( SqlMigrationRunnerOptions options )
+    {
         var result = new SqlMigrationRunResult();
         var migrations = GetMigrations( options );
 
