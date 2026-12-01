@@ -16,6 +16,9 @@
 //
 using System;
 using System.Collections.Generic;
+using System.Data;
+using System.Data.Common;
+using Rock.Data.Database;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -77,6 +80,53 @@ internal abstract class Migration : IMigration
     private static readonly Regex BatchSeparator = new Regex( @"^[ \t]*GO[ \t]*\r?$", RegexOptions.Multiline | RegexOptions.IgnoreCase );
 
     private MigrationHelper _rockMigrationHelper;
+
+    private DbConnection _postgreSqlConnection;
+    private DbTransaction _postgreSqlTransaction;
+
+    /// <summary>Explicitly binds a reviewed migration to a PostgreSQL transaction.</summary>
+    internal void BindPostgreSql( DbConnection connection, DbTransaction transaction )
+    {
+        if ( connection == null || transaction == null )
+            throw new ArgumentNullException( connection == null ? nameof( connection ) : nameof( transaction ) );
+        if ( Connection != null || _postgreSqlConnection != null )
+            throw new InvalidOperationException( "Migration is already bound." );
+        if ( RockDatabaseConnectionInfo.Detect( connection ) != RockDatabaseType.PostgreSql
+            || connection.State != ConnectionState.Open || transaction.Connection != connection )
+            throw new InvalidOperationException( "An open PostgreSQL connection and its transaction are required." );
+        _postgreSqlConnection = connection;
+        _postgreSqlTransaction = transaction;
+    }
+
+    protected RockDatabaseType DatabaseType
+    {
+        get
+        {
+            if ( _postgreSqlConnection != null && Connection == null ) return RockDatabaseType.PostgreSql;
+            if ( Connection != null && _postgreSqlConnection == null ) return RockDatabaseType.SqlServer;
+            throw NoConnection();
+        }
+    }
+
+    protected bool IsSqlServer => DatabaseType == RockDatabaseType.SqlServer;
+    protected bool IsPostgreSql => DatabaseType == RockDatabaseType.PostgreSql;
+
+    protected void SqlServer( string sql )
+    {
+        if ( IsSqlServer ) Sql( sql );
+    }
+
+    protected void PostgreSql( string sql )
+    {
+        if ( !IsPostgreSql ) return;
+        if ( string.IsNullOrWhiteSpace( sql ) ) throw new ArgumentException( "SQL is required.", nameof( sql ) );
+        using var command = _postgreSqlConnection.CreateCommand();
+        command.Transaction = _postgreSqlTransaction;
+        command.CommandTimeout = CommandTimeoutSeconds;
+        command.CommandText = sql;
+        command.ExecuteNonQuery();
+    }
+
 
     /// <summary>
     /// The connection the runner opened. Set by the runner before <see cref="Up"/>.
@@ -241,6 +291,10 @@ internal abstract class Migration : IMigration
     /// </summary>
     private SqlCommand CreateCommand( string sql )
     {
+        if ( _postgreSqlConnection != null )
+        {
+            throw new NotSupportedException( "Legacy SQL requires explicit PostgreSQL conversion." );
+        }
         if ( Connection == null )
         {
             throw NoConnection();
