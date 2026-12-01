@@ -6,6 +6,9 @@ on:
     paths:
       - 'tools/Rock.PostgreSql.Compatibility/**'
       - 'Rock/Data/Database/**'
+      - 'Rock/Data/Migration.cs'
+      - 'Rock/Data/SqlMigrationRunner*.cs'
+      - 'Rock.Tests/Data/SqlMigrations/ProviderDispatchTests.cs'
       - '.github/workflows/postgresql-compatibility.yml'
 permissions:
   contents: read
@@ -51,4 +54,20 @@ jobs:
         with:
           name: postgresql-test-results
           path: tools/Rock.PostgreSql.Compatibility/TestResults/*.trx
+          if-no-files-found: ignore
+  native-migration-tests:
+    runs-on: windows-2022
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Test native migration dispatch
+        run: dotnet test Rock.Tests/Rock.Tests.csproj --configuration Release --filter FullyQualifiedName~ProviderDispatchTests --logger trx
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-migration-test-results
+          path: Rock.Tests/TestResults/*.trx
           if-no-files-found: ignore
