@@ -34,6 +34,13 @@ internal sealed class SqlMigrationRunnerOptions
     public string ConnectionString { get; set; }
 
     /// <summary>
+    /// Explicit database engine selection. Existing hosts retain SQL Server.
+    /// </summary>
+    public Rock.Data.Database.RockDatabaseType DatabaseType { get; set; }
+        = Rock.Data.Database.RockDatabaseType.SqlServer;
+
+
+    /// <summary>
     /// The running Rock version. Recorded as each migration's
     /// <c>AppliedVersion</c> and compared with minimum versions.
     /// </summary>
