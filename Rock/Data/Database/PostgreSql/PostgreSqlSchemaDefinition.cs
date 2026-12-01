@@ -12,6 +12,9 @@ namespace Rock.Data.Database.PostgreSql
         public int? Scale { get; set; }
         public bool Nullable { get; set; }
         public bool Identity { get; set; }
+        // Trusted, reviewed PostgreSQL SQL expressions only; never user input.
+        public string DefaultExpression { get; set; }
+        public string GeneratedExpression { get; set; }
     }
 
     internal sealed class PostgreSqlTableDefinition
