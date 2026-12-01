@@ -28,4 +28,7 @@
     <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSchemaManager.cs" Link="Schema/PostgreSqlSchemaManager.cs" />
     <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlIdentitySequence.cs" Link="Schema/PostgreSqlIdentitySequence.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlMigrationOperationValidator.cs" Link="Schema/PostgreSqlMigrationOperationValidator.cs" />
+  </ItemGroup>
 </Project>
