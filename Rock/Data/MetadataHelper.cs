@@ -49,6 +49,13 @@ namespace Rock.Data
                 throw new ArgumentOutOfRangeException( nameof( key ), "Key must be provided." );
             }
 
+            if ( rockContext.DatabaseEngine == global::Rock.Data.Database.RockDatabaseType.PostgreSql )
+            {
+                return rockContext.Database.SqlQuery<string>(
+                    @"SELECT ""Value"" FROM ""EntityMetadata"" WHERE ""EntityTypeId"" = @p0 AND ""EntityId"" = @p1 AND ""Key"" = @p2 LIMIT 1",
+                    entityTypeId, entityId, key ).FirstOrDefault();
+            }
+
             return rockContext.Database
                 .SqlQuery<string>(
                     "SELECT TOP 1 [Value] FROM [EntityMetadata] WHERE [EntityTypeId] = @p0 AND [EntityId] = @p1 AND [Key] = @p2",
@@ -78,6 +85,17 @@ namespace Rock.Data
             if ( string.IsNullOrWhiteSpace( value ) )
             {
                 DeleteEntityValue( entityTypeId, entityId, key, rockContext );
+                return;
+            }
+
+            if ( rockContext.DatabaseEngine == global::Rock.Data.Database.RockDatabaseType.PostgreSql )
+            {
+                rockContext.Database.ExecuteSqlCommand(
+                    @"INSERT INTO ""EntityMetadata"" (""EntityTypeId"", ""EntityId"", ""Key"", ""Value"")
+                      VALUES (@p0, @p1, @p2, @p3)
+                      ON CONFLICT (""EntityTypeId"", ""EntityId"", ""Key"")
+                      DO UPDATE SET ""Value"" = EXCLUDED.""Value""",
+                    entityTypeId, entityId, key, value );
                 return;
             }
 
@@ -117,6 +135,14 @@ END
                 throw new ArgumentOutOfRangeException( nameof( key ), "Key must be provided." );
             }
 
+            if ( rockContext.DatabaseEngine == global::Rock.Data.Database.RockDatabaseType.PostgreSql )
+            {
+                rockContext.Database.ExecuteSqlCommand(
+                    @"DELETE FROM ""EntityMetadata"" WHERE ""EntityTypeId"" = @p0 AND ""EntityId"" = @p1 AND ""Key"" = @p2",
+                    entityTypeId, entityId, key );
+                return;
+            }
+
             rockContext.Database
                 .ExecuteSqlCommand(
                     "DELETE FROM [EntityMetadata] WHERE [EntityTypeId] = @p0 AND [EntityId] = @p1 AND [Key] = @p2",
@@ -136,6 +162,32 @@ END
         /// <returns>The total number of database records deleted.</returns>
         public virtual int DeleteOrphanedEntityValues( int entityTypeId, string entityTableName, int batchSize, RockContext rockContext )
         {
+            if ( batchSize <= 0 ) throw new ArgumentOutOfRangeException( nameof( batchSize ) );
+            if ( rockContext.DatabaseEngine == global::Rock.Data.Database.RockDatabaseType.PostgreSql )
+            {
+                var table = new global::Rock.Data.Database.PostgreSql.PostgreSqlDatabaseDialect().QuoteIdentifier( entityTableName );
+                var total = 0;
+                int count;
+                do
+                {
+                    count = rockContext.Database.ExecuteSqlCommand(
+                        $@"WITH batch AS (
+                            SELECT m.""EntityTypeId"", m.""EntityId"", m.""Key""
+                            FROM ""EntityMetadata"" m
+                            WHERE m.""EntityTypeId"" = @p0
+                              AND NOT EXISTS (SELECT 1 FROM {table} e WHERE e.""Id"" = m.""EntityId"")
+                            ORDER BY m.""EntityId"", m.""Key"" LIMIT @p1
+                            FOR UPDATE OF m
+                        )
+                        DELETE FROM ""EntityMetadata"" m USING batch b
+                        WHERE m.""EntityTypeId"" = b.""EntityTypeId""
+                          AND m.""EntityId"" = b.""EntityId"" AND m.""Key"" = b.""Key""",
+                        entityTypeId, batchSize );
+                    total += count;
+                } while ( count > 0 );
+                return total;
+            }
+
             int iterationCount;
             var deletedRecords = 0;
 
