@@ -1,0 +1,50 @@
+name: PostgreSQL compatibility spike
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths:
+      - 'tools/Rock.PostgreSql.Compatibility/**'
+      - '.github/workflows/postgresql-compatibility.yml'
+permissions:
+  contents: read
+jobs:
+  compatibility:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    env:
+      ROCK_POSTGRES_TEST_CONNECTION: 'Host=127.0.0.1;Port=55432;Database=postgres;Username=rocktest;Password=ci-only-disposable'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Provision PostgreSQL 17
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $bin = 'C:\Program Files\PostgreSQL\17\bin'
+          if (!(Test-Path "$bin\initdb.exe")) {
+            choco install postgresql17 -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL installation failed' }
+          }
+          $data = Join-Path $env:RUNNER_TEMP 'rock-pg-data'
+          $pw = Join-Path $env:RUNNER_TEMP 'rock-pg-password.txt'
+          Set-Content -Path $pw -Value 'ci-only-disposable' -Encoding ascii
+          & "$bin\initdb.exe" -D $data -U rocktest --auth=scram-sha-256 --pwfile=$pw
+          if ($LASTEXITCODE -ne 0) { throw 'initdb failed' }
+          Remove-Item $pw
+          & "$bin\pg_ctl.exe" -D $data -l "$data\server.log" -o "-p 55432 -h 127.0.0.1" -w start
+          if ($LASTEXITCODE -ne 0) { throw 'PostgreSQL startup failed' }
+          $env:PGPASSWORD = 'ci-only-disposable'
+          & "$bin\psql.exe" -h 127.0.0.1 -p 55432 -U rocktest -d postgres -v ON_ERROR_STOP=1 -f tools/Rock.PostgreSql.Compatibility/schema.sql
+          if ($LASTEXITCODE -ne 0) { throw 'Schema setup failed' }
+      - name: Run compatibility tests
+        run: dotnet test tools/Rock.PostgreSql.Compatibility/Rock.PostgreSql.Compatibility.csproj --configuration Release --logger trx
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: postgresql-test-results
+          path: tools/Rock.PostgreSql.Compatibility/TestResults/*.trx
+          if-no-files-found: ignore
