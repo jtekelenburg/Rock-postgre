@@ -55,6 +55,22 @@ namespace Rock.Data
     {
         #region Properties
 
+        /// <summary>Identifies the database engine of the current EF connection.</summary>
+        internal global::Rock.Data.Database.RockDatabaseType DatabaseEngine =>
+            global::Rock.Data.Database.RockDatabaseConnectionInfo.Detect( Database.Connection );
+
+        /// <summary>
+        /// Creates a command on the current EF connection and enlists its current local transaction.
+        /// The caller owns the command and must manage connection opening and closing.
+        /// </summary>
+        internal System.Data.Common.DbCommand CreateProviderCommand( string sql )
+        {
+            return global::Rock.Data.Database.RockDatabaseCommandFactory.Create(
+                Database.Connection, sql, Database.CurrentTransaction?.UnderlyingTransaction );
+        }
+
+
+
         /// <summary>
         /// Used to enable the validation of string values when it has been
         /// enabled in the system settings. This should be removed in the
