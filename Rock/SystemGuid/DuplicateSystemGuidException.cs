@@ -23,9 +23,9 @@ namespace Rock.SystemGuid
     {
         private readonly Exception thrownException;
         private readonly string itemMessage;
-        private readonly System.Data.SqlClient.SqlException sqlException;
+        private readonly Exception sqlException;
 
-        private DuplicateSystemGuidException( Exception thrownException, System.Data.SqlClient.SqlException duplicateGuidSqlException, string itemMessage )
+        private DuplicateSystemGuidException( Exception thrownException, Exception duplicateGuidSqlException, string itemMessage )
             : base()
         {
             this.thrownException = thrownException;
@@ -71,25 +71,35 @@ namespace Rock.SystemGuid
             }
         }
 
-        private static System.Data.SqlClient.SqlException FindDuplicateGuidSqlException( Exception ex )
+        private static Exception FindDuplicateGuidSqlException( Exception ex )
         {
-            System.Data.SqlClient.SqlException sqlException = null;
-            var exception = ex;
-            while ( exception != null )
+            for ( var exception = ex; exception != null; exception = exception.InnerException )
             {
-                if ( exception is System.Data.SqlClient.SqlException )
+                if ( exception is System.Data.SqlClient.SqlException legacy
+                    && legacy.Number == 2601
+                    && Regex.IsMatch( legacy.Message, "IX_Guid", RegexOptions.IgnoreCase ) )
                 {
-                    sqlException = exception as System.Data.SqlClient.SqlException;
-
-                    // 2601 is a Unique Index constraint error, if it also mentions the "IX_Guid" constraint, then we want to convert it to DuplicateSystemGuidException
-                    // https://docs.microsoft.com/en-us/previous-versions/sql/sql-server-2008-r2/ms151779(v=sql.105)
-                    if ( sqlException != null && sqlException.Number == 2601 && Regex.IsMatch( sqlException.Message, "IX_Guid", RegexOptions.IgnoreCase ) )
-                    {
-                        return sqlException;
-                    }
+                    return legacy;
                 }
 
-                exception = exception.InnerException;
+                if ( exception is Microsoft.Data.SqlClient.SqlException modern
+                    && modern.Number == 2601
+                    && Regex.IsMatch( modern.Message, "IX_Guid", RegexOptions.IgnoreCase ) )
+                {
+                    return modern;
+                }
+
+                // Avoid a production Npgsql dependency until the compatibility spike passes.
+                var type = exception.GetType();
+                if ( type.FullName == "Npgsql.PostgresException" && type.Assembly.GetName().Name == "Npgsql" )
+                {
+                    var state = type.GetProperty( "SqlState" )?.GetValue( exception ) as string;
+                    var constraint = type.GetProperty( "ConstraintName" )?.GetValue( exception ) as string;
+                    if ( state == "23505" && string.Equals( constraint, "IX_Guid", StringComparison.OrdinalIgnoreCase ) )
+                    {
+                        return exception;
+                    }
+                }
             }
 
             return null;
