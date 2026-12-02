@@ -23,6 +23,10 @@ namespace Rock.Drawing
                 new JpegConfigurationModule(),
                 new PngConfigurationModule(),
                 new GifConfigurationModule());
+            // Skip optional metadata during both identification and decoding.
+            configuration.ImageFormatsManager.SetDecoder(JpegFormat.Instance, new JpegDecoder { IgnoreMetadata = true });
+            configuration.ImageFormatsManager.SetDecoder(PngFormat.Instance, new PngDecoder { IgnoreMetadata = true });
+            configuration.ImageFormatsManager.SetDecoder(GifFormat.Instance, new GifDecoder { IgnoreMetadata = true });
             using (var buffer = new MemoryStream())
             {
                 var chunk = new byte[81920];
