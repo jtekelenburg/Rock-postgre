@@ -11,6 +11,10 @@ namespace Rock.Drawing
     // Interim format restriction, not a replacement for patched decoders.
     internal static class RestrictedImageDecoder
     {
+        internal const int MaxEncodedBytes = 16 * 1024 * 1024;
+        internal const int MaxDimension = 8192;
+        internal const long MaxPixels = 16000000;
+
         internal static Image<TPixel> Load<TPixel>(Stream stream)
             where TPixel : unmanaged, IPixel<TPixel>
         {
@@ -19,7 +23,25 @@ namespace Rock.Drawing
                 new JpegConfigurationModule(),
                 new PngConfigurationModule(),
                 new GifConfigurationModule());
-            return Image.Load<TPixel>(configuration, stream);
+            using (var buffer = new MemoryStream())
+            {
+                var chunk = new byte[81920];
+                int count;
+                while ((count = stream.Read(chunk, 0, chunk.Length)) != 0)
+                {
+                    if (buffer.Length + count > MaxEncodedBytes)
+                        throw new InvalidDataException("Image exceeds encoded size limit.");
+                    buffer.Write(chunk, 0, count);
+                }
+                buffer.Position = 0;
+                var info = Image.Identify(configuration, buffer);
+                if (info == null || info.Width <= 0 || info.Height <= 0 ||
+                    info.Width > MaxDimension || info.Height > MaxDimension ||
+                    (long)info.Width * info.Height > MaxPixels)
+                    throw new InvalidDataException("Image exceeds dimension or pixel limit.");
+                buffer.Position = 0;
+                return Image.Load<TPixel>(configuration, buffer);
+            }
         }
     }
 }
