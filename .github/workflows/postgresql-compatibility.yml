@@ -6,6 +6,7 @@ on:
     paths:
       - 'tools/Rock.PostgreSql.Compatibility/**'
       - 'Rock/Data/Database/**'
+      - 'Rock/Rock.csproj'
       - 'Rock/Data/Migration.cs'
       - 'Rock/Data/SqlMigrationRunner*.cs'
       - 'Rock.Tests/Data/SqlMigrations/ProviderDispatchTests.cs'
