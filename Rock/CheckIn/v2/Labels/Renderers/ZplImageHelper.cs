@@ -67,8 +67,8 @@ namespace Rock.CheckIn.v2.Labels.Renderers
         /// <returns>The data for the new image.</returns>
         public static ZplImageCache CreateImage( Stream imageStream, ZplImageOptions options )
         {
-            var image = Image.Load<RgbaVector>( imageStream );
-            var newImage = new Image<RgbaVector>( options.Width, options.Height, new RgbaVector( 1, 1, 1, 1 ) );
+            using var image = global::Rock.Drawing.RestrictedImageDecoder.Load<RgbaVector>( imageStream );
+            using var newImage = new Image<RgbaVector>( options.Width, options.Height, new RgbaVector( 1, 1, 1, 1 ) );
 
             image.Mutate( img =>
             {
