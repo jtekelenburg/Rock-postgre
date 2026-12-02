@@ -106,11 +106,7 @@ namespace Rock.Drawing
                 {
                     // Restrict this photo decoder to JPEG, PNG and GIF until the legacy
                     // TIFF and other decoder vulnerabilities are remediated.
-                    var configuration = new SixLabors.ImageSharp.Configuration(
-                        new SixLabors.ImageSharp.Formats.Jpeg.JpegConfigurationModule(),
-                        new SixLabors.ImageSharp.Formats.Png.PngConfigurationModule(),
-                        new SixLabors.ImageSharp.Formats.Gif.GifConfigurationModule() );
-                    return Image.Load<Rgba32>( configuration, binaryFile.ContentStream );
+                    return RestrictedImageDecoder.Load<Rgba32>( binaryFile.ContentStream );
                 }
             }
 
