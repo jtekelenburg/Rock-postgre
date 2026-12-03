@@ -257,7 +257,7 @@ namespace Rock.Tests.Web.Cache
             Assert.IsFalse( output );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "evil.test\uFF0Fx.church.org" )]
         [DataRow( "evil.test\u2215x.church.org" )]
         [DataRow( "evil.test\uFF03x.church.org" )]
