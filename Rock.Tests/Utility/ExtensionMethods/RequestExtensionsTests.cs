@@ -367,7 +367,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
         /// the site domain check, even though it ends with a listed domain, and the
         /// PublicApplicationRoot host is used instead.
         /// </summary>
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "evil.test/x.www.rocksolidchurchdemo.com" )]
         [DataRow( "evil.test#.rocksolidchurchdemo.com" )]
         [DataRow( "evil.test?.rocksolidchurchdemo.com" )]
@@ -388,7 +388,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
         /// Verifies that an X-Forwarded-Proto other than http or https is not used and the
         /// PublicApplicationRoot is used instead, even on a site domain.
         /// </summary>
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "javascript" )]
         [DataRow( "ftp" )]
         public void UrlProxySafe_ForwardedProtoNotHttpUsesPublicApplicationRoot( string forwardedProto )
@@ -439,7 +439,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
         /// division slash, fullwidth number sign or fullwidth question mark) is not used and the
         /// PublicApplicationRoot host is used instead.
         /// </summary>
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "evil.test\uFF0Fx.www.rocksolidchurchdemo.com" )]
         [DataRow( "evil.test\u2215x.www.rocksolidchurchdemo.com" )]
         [DataRow( "evil.test\uFF03x.www.rocksolidchurchdemo.com" )]
@@ -458,7 +458,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
         /// <summary>
         /// Verifies that look-alike delimiter characters are not plain host names.
         /// </summary>
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "evil.test\uFF0Fx.church.org" )]
         [DataRow( "evil.test\u2215x.church.org" )]
         [DataRow( "evil.test\uFF03x.church.org" )]
@@ -472,7 +472,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
         /// Verifies that normal ASCII names, internationalized names, names with an underscore
         /// (which passed before the look-alike check was added) and IP addresses are plain host names.
         /// </summary>
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "www.church.org" )]
         [DataRow( "localhost" )]
         [DataRow( "b\u00FCcher.org" )]
