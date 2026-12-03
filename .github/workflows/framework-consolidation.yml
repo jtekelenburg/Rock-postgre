@@ -4,6 +4,9 @@ on:
   push:
     branches: [feature/postgresql-support]
     paths: ['.github/workflows/framework-consolidation.yml']
+concurrency:
+  group: rock-runtime-consolidation
+  cancel-in-progress: false
 permissions:
   contents: write
 jobs:
@@ -11,6 +14,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: feature/postgresql-support
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
@@ -35,7 +40,7 @@ jobs:
               new=re.sub(rb'(targetFramework=")4\.[567](?:\.[12])?(")',rb'\g<1>4.8\2',new)
               new=re.sub(rb'(sku="\.NETFramework,Version=)v4\.[567](?:\.[12])?(")',rb'\g<1>v4.8\2',new)
               if new!=raw:
-                  new=re.sub(rb'[ \\t]+(?=\\r?\\n|$)',b'',new)
+                  new=re.sub(rb'[ \t]+(?=\r?\n|$)',b'',new)
                   p.write_bytes(new)
                   print(name)
           '@ | python -
@@ -49,6 +54,8 @@ jobs:
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git add -u
             git commit -m "build: consolidate first-party framework targets"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git pull --rebase origin feature/postgresql-support
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             git push origin HEAD:feature/postgresql-support
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
