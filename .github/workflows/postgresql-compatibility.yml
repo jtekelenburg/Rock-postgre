@@ -6,7 +6,9 @@ on:
     paths:
       - 'tools/Rock.PostgreSql.Compatibility/**'
       - 'Rock/Data/Database/**'
-      - 'Rock/Rock.csproj'
+      - '**/*.csproj'
+      - 'Directory.Build.props'
+      - 'RockWeb/web.config'
       - 'Rock/Drawing/**'
       - 'Rock/CheckIn/v2/Labels/Renderers/**'
       - 'Rock.Tests/Drawing/**'
