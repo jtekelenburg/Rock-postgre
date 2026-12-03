@@ -22,13 +22,13 @@ jobs:
     runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: |
             8.0.x
             9.0.x
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v6
         with:
           node-version: '24.x'
       - name: Ensure compatible npm version
@@ -59,7 +59,7 @@ jobs:
         run: msbuild Rock.sln /restore /m /p:Configuration=Release /p:RestorePackagesConfig=true /bl:solution-build.binlog
       - name: Upload build diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: solution-build-diagnostics
           path: solution-build.binlog
