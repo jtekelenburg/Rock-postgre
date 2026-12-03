@@ -12,14 +12,14 @@ on:
       - 'Directory.Build.targets'
       - 'RockWeb/web.config'
       - '**/packages.config'
-      - '**/*.dll.refresh'
+      - '**/*.refresh'
       - '**/NuGet.Config'
       - '**/nuget.config'
 permissions:
   contents: read
 jobs:
   solution-build:
-    runs-on: windows-2022
+    runs-on: windows-2025-vs2026
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
@@ -39,6 +39,16 @@ jobs:
           node --version
           npm --version
       - uses: microsoft/setup-msbuild@v2
+      - name: Verify MSBuild and framework targeting pack
+        shell: pwsh
+        run: |
+          $version = (msbuild -nologo -version | Select-Object -Last 1).Trim()
+          Write-Host "MSBuild version: $version"
+          if ([version]($version -split '-')[0] -lt [version]'18.7') { throw 'MSBuild 18.7 or newer is required for website facade resolution.' }
+          $facades = Join-Path ${env:ProgramFiles(x86)} 'Reference Assemblies\Microsoft\Framework\.NETFramework\v4.8\Facades'
+          foreach ($name in @('netstandard.dll', 'System.Data.Common.dll', 'System.Runtime.InteropServices.RuntimeInformation.dll')) {
+            if (-not (Test-Path (Join-Path $facades $name))) { throw "Missing framework facade: $name" }
+          }
       - name: Restore legacy RockWeb packages
         shell: pwsh
         run: |
