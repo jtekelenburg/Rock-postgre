@@ -64,6 +64,15 @@
       <_FilesToCopyToRockWeb Include="@(_SniNativeFilesToCopyToRockWeb->'%(FullPath)')" />
     </ItemGroup>
 
+    <!-- Use MSBuild's resolved runtime copy-local items, preserving destination subdirectories. -->
+    <ItemGroup>
+      <_RockWebResolvedRuntime Include="@(ReferenceCopyLocalPaths)" Condition="'%(ReferenceCopyLocalPaths.Extension)' == '.dll'" />
+      <_RockWebResolvedRuntime Remove="@(_RockWebResolvedRuntime)" Condition="'%(_RockWebResolvedRuntime.Filename)%(_RockWebResolvedRuntime.Extension)' == 'System.Management.Automation.dll'" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_RockWebResolvedRuntime)"
+          DestinationFiles="@(_RockWebResolvedRuntime->'$(RockWebPath)\Bin\%(DestinationSubDirectory)%(Filename)%(Extension)')"
+          SkipUnchangedFiles="true" />
+
     <CopyToRockWeb
         Source="$(OutDir)"
         Destination="$(RockWebPath)\Bin"
