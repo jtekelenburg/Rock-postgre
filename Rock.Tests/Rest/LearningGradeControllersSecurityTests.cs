@@ -44,7 +44,7 @@ namespace Rock.Tests.Rest
         /// </summary>
         private static readonly string[] _searchByKeyActions = new[] { "GetSearchByKey", "PostSearchByKey" };
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "Rock.Rest.v2.Models.LearningClassActivityCompletionsController" )]
         [DataRow( "Rock.Rest.v2.Models.LearningParticipantsController" )]
         public void Actions_RequireUnrestrictedSecurityAction( string controllerTypeName )
