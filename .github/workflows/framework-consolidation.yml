@@ -1,0 +1,72 @@
+name: Consolidate framework targets
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths: ['.github/workflows/framework-consolidation.yml']
+permissions:
+  contents: write
+jobs:
+  consolidate:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retarget project declarations and framework conditions
+        shell: pwsh
+        run: |
+          @'
+          import pathlib,re,subprocess
+          def tfm(s):
+              s=re.sub(rb'\bnet(?:45[12]?|46[12]?|47[12]?)\b',b'net48',s)
+              return re.sub(rb'\bnet(?:6|8|9)\.0(?=\b|;)',b'net10.0',s)
+          for name in subprocess.check_output(['git','ls-files','-z']).decode().split('\0'):
+              p=pathlib.Path(name)
+              if not name or not p.is_file() or any(x.lower() in ('libs','packages','vendor','bin','obj','node_modules') for x in p.parts): continue
+              if p.suffix.lower() not in ('.csproj','.vbproj','.fsproj','.props','.targets','.pubxml','.config'): continue
+              if p.name.lower()=='packages.config': continue
+              raw=p.read_bytes()
+              if b'\x00' in raw: continue
+              new=re.sub(rb'(<TargetFrameworks?>)([^<]+)(</TargetFrameworks?>)',lambda m:m[1]+tfm(m[2])+m[3],raw)
+              new=re.sub(rb'(<TargetFrameworkVersion>\s*)v4\.[567](?:\.[12])?(\s*</TargetFrameworkVersion>)',rb'\g<1>v4.8\2',new)
+              new=re.sub(rb'Condition="[^"]*"',lambda m:tfm(m[0]) if b'TargetFramework' in m[0] else m[0],new)
+              new=re.sub(rb'(targetFramework=")4\.[567](?:\.[12])?(")',rb'\g<1>4.8\2',new)
+              new=re.sub(rb'(sku="\.NETFramework,Version=)v4\.[567](?:\.[12])?(")',rb'\g<1>v4.8\2',new)
+              if new!=raw:
+                  p.write_bytes(new)
+                  print(name)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --stat
+          git diff --quiet
+          if ($LASTEXITCODE -eq 1) {
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -u
+            git commit -m "build: consolidate first-party framework targets"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git push origin HEAD:feature/postgresql-support
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: microsoft/setup-msbuild@v2
+      - name: Inventory and build solution
+        shell: pwsh
+        run: |
+          dotnet --list-sdks
+          git grep -n -E '<TargetFrameworks?>|<TargetFrameworkVersion>' -- '*.csproj' '*.vbproj' '*.fsproj'
+          $solution = Get-ChildItem -Path . -Filter Rock.sln | Select-Object -First 1
+          if (!$solution) { throw 'Rock.sln not found' }
+          msbuild $solution.FullName /restore /p:RestorePackagesConfig=true /p:Configuration=Release /m /bl:framework-build.binlog
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: framework-build
+          path: framework-build.binlog
