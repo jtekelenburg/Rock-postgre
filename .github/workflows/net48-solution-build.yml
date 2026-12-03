@@ -9,6 +9,7 @@ on:
       - '**/*.csproj'
       - '**/*.esproj'
       - 'Directory.Build.props'
+      - 'Directory.Build.targets'
       - 'RockWeb/web.config'
 permissions:
   contents: read

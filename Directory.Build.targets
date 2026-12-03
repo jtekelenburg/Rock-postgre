@@ -21,6 +21,10 @@
     <DefineConstants Condition="'$(TargetFrameworkIdentifier)' == '.NETCoreApp' and $([MSBuild]::VersionGreaterThanOrEquals('$(TargetFrameworkVersion.TrimStart(`vV`))', '5.0'))">$(DefineConstants);REVIEW_NET</DefineConstants>
   </PropertyGroup>
 
+  <PropertyGroup Condition="'$(CopyToRockWeb)' == 'True' and '$(TargetFrameworkIdentifier)' == '.NETFramework'">
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+
   <Target Name="_AddRockWebArtifactsToCustomOutput" BeforeTargets="CoreCompile" Condition="'$(CopyToRockWeb)' == 'True' and '$(RockWebPath)' != '' and '$(TargetFrameworkIdentifier)' == '.NETFramework'">
     <ItemGroup>
       <!--
@@ -52,6 +56,10 @@
       own targets, but those copies do not always flow into @(FileWrites).
       Include them explicitly from OutDir so they are mirrored into RockWeb\Bin.
       -->
+      <!-- Include resolved managed dependencies even when the SDK did not record them in FileWrites. -->
+      <_ManagedFilesToCopyToRockWeb Include="$(OutDir)**\*.dll" />
+      <_FilesToCopyToRockWeb Include="@(_ManagedFilesToCopyToRockWeb->'%(FullPath)')" />
+
       <_SniNativeFilesToCopyToRockWeb Include="$(OutDir)**\Microsoft.Data.SqlClient.SNI.*.dll" />
       <_FilesToCopyToRockWeb Include="@(_SniNativeFilesToCopyToRockWeb->'%(FullPath)')" />
     </ItemGroup>
@@ -59,7 +67,7 @@
     <CopyToRockWeb
         Source="$(OutDir)"
         Destination="$(RockWebPath)\Bin"
-        Files="@(_FilesToCopyToRockWeb)"
+        Files="@(_FilesToCopyToRockWeb->Distinct())"
         Exclude="$(ExcludeFromRockWebCopy)" />
   </Target>
 
