@@ -11,7 +11,7 @@ permissions:
   contents: write
 jobs:
   consolidate:
-    runs-on: windows-2022
+    runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
         with:
@@ -76,6 +76,8 @@ jobs:
           $v = [version](npm --version)
           if ($v.Major -ne 11 -or $v.Minor -lt 5) { throw 'npm 11.5 or later within major 11 is required' }
       - uses: microsoft/setup-msbuild@v2
+        with:
+          vs-version: '[18.0,)'
       - name: Inventory and build solution
         shell: pwsh
         run: |
