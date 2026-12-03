@@ -1,0 +1,63 @@
+name: Retarget .NET Framework 4.8
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths: ['.github/workflows/net48-retarget.yml']
+permissions:
+  contents: write
+jobs:
+  retarget:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Retarget first-party project and application settings
+        shell: pwsh
+        run: |
+          @'
+          import pathlib, re, subprocess
+          paths = subprocess.check_output(['git','ls-files','-z']).decode().split('\0')
+          for name in paths:
+              p = pathlib.Path(name)
+              if not name or not p.is_file() or any(x.lower() in ('packages','libs','vendor','node_modules','bin','obj') for x in p.parts):
+                  continue
+              if p.suffix.lower() not in ('.csproj','.vbproj','.fsproj','.props','.targets','.config'):
+                  continue
+              raw = p.read_bytes()
+              if b'\x00' in raw:
+                  print('Review non UTF-8:',name)
+                  continue
+              new = re.sub(rb'(<TargetFrameworkVersion>\s*)v4\.7\.2(\s*</TargetFrameworkVersion>)',rb'\g<1>v4.8\2',raw)
+              new = re.sub(rb'(<TargetFramework>\s*)net472(\s*</TargetFramework>)',rb'\g<1>net48\2',new)
+              new = re.sub(rb'(targetFramework=")4\.7\.2(")',rb'\g<1>4.8\2',new)
+              new = new.replace(b'sku=".NETFramework,Version=v4.7.2"',b'sku=".NETFramework,Version=v4.8"')
+              if new != raw:
+                  p.write_bytes(new)
+                  print('Retargeted:',name)
+          '@ | python -
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Review changes and commit
+        shell: pwsh
+        run: |
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --stat
+          git diff --quiet
+          if ($LASTEXITCODE -eq 1) {
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git add -u
+            git commit -m "build: retarget remaining first-party projects to net48"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            git push origin HEAD:feature/postgresql-support
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Inventory remaining framework references
+        shell: pwsh
+        run: |
+          git grep -n -E 'net472|v4\.7\.2|targetFramework="4\.7\.2"' -- '*.csproj' '*.vbproj' '*.fsproj' '*.props' '*.targets' '*.config' '*.refresh'
+          if ($LASTEXITCODE -gt 1) { exit $LASTEXITCODE }
+          exit 0
