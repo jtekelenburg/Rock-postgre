@@ -44,7 +44,7 @@ namespace Rock.Tests.Bus
 
             var logString = RockMessage.GetLogString( message );
 
-            Assert.IsFalse( logString.Contains( MarkerValue ), "The log string should not contain the message body." );
+            Assert.DoesNotContain( MarkerValue, logString, "The log string should not contain the message body." );
         }
 
         public class TestEventMessage : IEventMessage<GivingEventQueue>

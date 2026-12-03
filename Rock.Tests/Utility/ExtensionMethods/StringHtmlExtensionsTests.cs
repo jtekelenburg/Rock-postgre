@@ -309,7 +309,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
         {
             var output = "<img\fsrc=x\fonerror=y>".SanitizeHtml( strict: false );
 
-            Assert.IsFalse( output.Contains( "onerror" ) );
+            Assert.DoesNotContain( "onerror", output );
         }
 
         [TestMethod]
@@ -348,7 +348,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
         {
             var output = html.SanitizeHtml( strict: false );
 
-            Assert.IsFalse( output.Contains( "<!" ) );
+            Assert.DoesNotContain( "<!", output );
         }
 
         [TestMethod]
@@ -361,8 +361,8 @@ namespace Rock.Tests.Utility.ExtensionMethods
         {
             var output = html.SanitizeHtml( strict: false );
 
-            Assert.IsFalse( output.Contains( "onerror" ) );
-            Assert.IsFalse( output.Contains( "<!" ) );
+            Assert.DoesNotContain( "onerror", output );
+            Assert.DoesNotContain( "<!", output );
         }
 
         [TestMethod]
@@ -526,14 +526,14 @@ namespace Rock.Tests.Utility.ExtensionMethods
                 + string.Concat( Enumerable.Repeat( "% x %}", depth ) )
                 + "{ 7 }}";
 
-            Assert.IsTrue( input.Length > 95000 );
+            Assert.IsGreaterThan( 95000, input.Length );
 
             var stopwatch = System.Diagnostics.Stopwatch.StartNew();
             var output = input.SanitizeLava();
             stopwatch.Stop();
 
             Assert.IsFalse( _lavaOpenerRegex.IsMatch( output ), "The output still contains a Lava opener." );
-            Assert.IsTrue( stopwatch.Elapsed.TotalSeconds < 2, $"Sanitizing took {stopwatch.Elapsed.TotalSeconds} seconds." );
+            Assert.IsLessThan( 2, stopwatch.Elapsed.TotalSeconds, $"Sanitizing took {stopwatch.Elapsed.TotalSeconds} seconds." );
         }
 
         [TestMethod]
@@ -548,7 +548,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
             stopwatch.Stop();
 
             Assert.IsFalse( _lavaOpenerRegex.IsMatch( output ), "The output still contains a Lava opener." );
-            Assert.IsTrue( stopwatch.Elapsed.TotalSeconds < 5, $"Sanitizing took {stopwatch.Elapsed.TotalSeconds} seconds." );
+            Assert.IsLessThan( 5, stopwatch.Elapsed.TotalSeconds, $"Sanitizing took {stopwatch.Elapsed.TotalSeconds} seconds." );
         }
 
         [TestMethod]
@@ -583,8 +583,8 @@ namespace Rock.Tests.Utility.ExtensionMethods
             var html = ConvertMarkdownToSanitizedHtml( "Tom & Jerry < 5 \"quoted\" it's" );
 
             Assert.AreEqual( "Tom & Jerry < 5 \"quoted\" it's", System.Net.WebUtility.HtmlDecode( Regex.Replace( html, "<[^>]+>", string.Empty ) ).Trim() );
-            Assert.IsFalse( html.Contains( "&amp;amp;" ), html );
-            Assert.IsFalse( html.Contains( "&amp;lt;" ), html );
+            Assert.DoesNotContain( "&amp;amp;", html, html );
+            Assert.DoesNotContain( "&amp;lt;", html, html );
         }
 
         [TestMethod]
@@ -592,10 +592,10 @@ namespace Rock.Tests.Utility.ExtensionMethods
         {
             var html = ConvertMarkdownToSanitizedHtml( "**bold** *italic*\n\n- one\n- two\n\n[link](https://www.rockrms.com/?a=1&b=2)" );
 
-            Assert.IsTrue( html.Contains( "<strong>bold</strong>" ), html );
-            Assert.IsTrue( html.Contains( "<em>italic</em>" ), html );
-            Assert.IsTrue( html.Contains( "<li>one</li>" ), html );
-            Assert.IsTrue( html.Contains( "<a href=\"https://www.rockrms.com/?a=1&amp;b=2\">link</a>" ), html );
+            Assert.Contains( "<strong>bold</strong>", html, html );
+            Assert.Contains( "<em>italic</em>", html, html );
+            Assert.Contains( "<li>one</li>", html, html );
+            Assert.Contains( "<a href=\"https://www.rockrms.com/?a=1&amp;b=2\">link</a>", html, html );
         }
 
         [TestMethod]
@@ -603,12 +603,12 @@ namespace Rock.Tests.Utility.ExtensionMethods
         {
             var html = ConvertMarkdownToSanitizedHtml( "<b>marker</b> <img src=x onerror=alert(1)> [x](javascript:alert(1)) <a href=\"jav&#x61;script:alert(1)\">y</a> <iframe src=x></iframe><script>alert(1)</script>" );
 
-            Assert.IsTrue( html.Contains( "<b>marker</b>" ), html );
-            Assert.IsFalse( html.Contains( "onerror" ), html );
-            Assert.IsFalse( html.Contains( "javascript" ), html );
-            Assert.IsFalse( html.Contains( "href" ), html );
-            Assert.IsFalse( html.Contains( "<iframe" ), html );
-            Assert.IsFalse( html.Contains( "<script" ), html );
+            Assert.Contains( "<b>marker</b>", html, html );
+            Assert.DoesNotContain( "onerror", html, html );
+            Assert.DoesNotContain( "javascript", html, html );
+            Assert.DoesNotContain( "href", html, html );
+            Assert.DoesNotContain( "<iframe", html, html );
+            Assert.DoesNotContain( "<script", html, html );
         }
 
         [TestMethod]

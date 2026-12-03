@@ -153,14 +153,14 @@ DELETE FROM [dbo].[MetaLastNameLookup] WHERE [LastName] = N'Gone';";
             StringAssert.Contains( baselineClass, "[SqlMigration( Migration.BaselineMigrationId, \"19.7\" )]" );
 
             // Each row is one line, so a changed row is a one-line diff.
-            Assert.AreEqual( 7, File.ReadAllLines( Path.Combine( outputPath, "20131125173405-Parent.json" ) ).Length, "Opening, columns and rows lines, two rows of one line each, then two closing lines." );
+            Assert.HasCount( 7, File.ReadAllLines( Path.Combine( outputPath, "20131125173405-Parent.json" ) ), "Opening, columns and rows lines, two rows of one line each, then two closing lines." );
             StringAssert.StartsWith( File.ReadAllText( Path.Combine( outputPath, "20131125173405-MetaLastNameLookup.json" ) ), "{\r\n  \"generateGuid\": true,\r\n  \"columns\": [ \"Id\", \"LastName\", \"CountIn100k\" ],", "The Meta lookups leave out Guid and generate it." );
             Assert.AreEqual( 4, Scalar( target, "SELECT COUNT(DISTINCT [Guid]) FROM [dbo].[MetaLastNameLookup]" ) );
             Assert.AreEqual( 0, Scalar( source, "SELECT COUNT(*) FROM [dbo].[MetaLastNameLookup] WHERE [Guid] IN ( SELECT [Guid] FROM [" + target.Name + "].[dbo].[MetaLastNameLookup] )" ), "Each load generates its own Meta Guid values." );
             Assert.AreEqual( 1, Scalar( target, "SELECT COUNT(*) FROM [dbo].[MetaLastNameLookup] WHERE [LastName] = N'Two' + NCHAR(13) + NCHAR(10) + N'lines' + NCHAR(10)" ), "Line breaks in a value load exactly." );
 
             // The scripts keep every Guid; Baseline.Reseed.cs regenerates per-install values in code.
-            Assert.IsFalse( File.ReadAllText( Path.Combine( outputPath, "20131125173405-04_Reseed.sql" ) ).Contains( "NEWID" ), "The reseed script only reseeds identities." );
+            Assert.DoesNotContain( "NEWID", File.ReadAllText( Path.Combine( outputPath, "20131125173405-04_Reseed.sql" ) ), "The reseed script only reseeds identities." );
             Assert.AreEqual( 2, Scalar( target, "SELECT COUNT(*) FROM [dbo].[Attribute] AS [t] JOIN [" + source.Name + "].[dbo].[Attribute] AS [s] ON [s].[Guid] = [t].[Guid]" ), "The scripts keep every Guid, the instance ID's included." );
 
             Assert.AreEqual( 1, Scalar( target, "SELECT COUNT(*) FROM [dbo].[Parent] AS [t] JOIN [" + source.Name + "].[dbo].[Parent] AS [s] ON [s].[Id] = [t].[Id] WHERE [s].[Point] IS NOT NULL AND CAST( [t].[Point] AS VARBINARY(MAX) ) = CAST( [s].[Point] AS VARBINARY(MAX) )" ), "Geography loads byte for byte." );

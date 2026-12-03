@@ -13,7 +13,7 @@ public class ProviderDispatchTests
     {
         var options = new SqlMigrationRunnerOptions();
         Assert.AreEqual(RockDatabaseType.SqlServer, options.DatabaseType);
-        Assert.AreEqual(0, SqlMigrationRunner.Run(options).AppliedMigrationNames.Count);
+        Assert.IsEmpty( SqlMigrationRunner.Run(options).AppliedMigrationNames);
     }
 
     [TestMethod]

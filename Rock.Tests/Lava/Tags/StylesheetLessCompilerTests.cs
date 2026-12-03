@@ -366,10 +366,10 @@ namespace Rock.Tests.Lava.Tags
         /// <param name="css">The compiled CSS.</param>
         private static void AssertNoLeak( string css )
         {
-            Assert.IsFalse( css.Contains( "APPDATA-SECRET" ), "A file outside the allowed folders was read." );
-            Assert.IsFalse( css.Contains( "STYLES-CONFIG" ), "A file with a disallowed extension was read." );
-            Assert.IsFalse( css.Contains( "PREFIX-SECRET" ), "A folder that only starts with an allowed name was read." );
-            Assert.IsFalse( css.Contains( "RESOURCE-SECRET" ), "An embedded resource was read." );
+            Assert.DoesNotContain( "APPDATA-SECRET", css, "A file outside the allowed folders was read." );
+            Assert.DoesNotContain( "STYLES-CONFIG", css, "A file with a disallowed extension was read." );
+            Assert.DoesNotContain( "PREFIX-SECRET", css, "A folder that only starts with an allowed name was read." );
+            Assert.DoesNotContain( "RESOURCE-SECRET", css, "An embedded resource was read." );
         }
 
         #endregion Helpers

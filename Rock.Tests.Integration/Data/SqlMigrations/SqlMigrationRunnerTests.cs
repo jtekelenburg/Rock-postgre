@@ -119,7 +119,7 @@ public class SqlMigrationRunnerTests
 
         SqlMigrationRunner.Run( options );
 
-        Assert.AreEqual( 0, log.Count, string.Join( Environment.NewLine, log ) );
+        Assert.IsEmpty( log, string.Join( Environment.NewLine, log ) );
     }
 
     [TestMethod]
@@ -645,7 +645,7 @@ INSERT INTO [dbo].[PluginMigration] ( [PluginAssemblyName], [MigrationNumber], [
             var result = SqlMigrationRunner.Run( options );
             stopwatch.Stop();
 
-            Assert.AreEqual( count + 1, result.AppliedMigrationNames.Count );
+            Assert.HasCount( count + 1, result.AppliedMigrationNames );
             TestContext.WriteLine( $"{count} empty migrations: {stopwatch.ElapsedMilliseconds} ms total, {stopwatch.Elapsed.TotalMilliseconds / ( count + 1 ):0.00} ms per migration including the baseline." );
         }
     }
