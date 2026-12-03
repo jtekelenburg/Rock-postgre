@@ -312,7 +312,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
             Assert.IsFalse( output.Contains( "onerror" ) );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<a href=\"java\tscript:y\">a</a>" )]
         [DataRow( "<a href=\"java\nscript:y\">a</a>" )]
         [DataRow( "<a href=\"jav&#x09;ascript:y\">a</a>" )]
@@ -324,7 +324,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
             Assert.AreEqual( "<a>a</a>", output );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<base href=\"/x\">" )]
         [DataRow( "<style>a{}</style>" )]
         [DataRow( "<title>a</title>" )]
@@ -339,7 +339,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
             Assert.AreEqual( string.Empty, output );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<!>" )]
         [DataRow( "<!-a->" )]
         [DataRow( "<!--a--->" )]
@@ -351,7 +351,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
             Assert.IsFalse( output.Contains( "<!" ) );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<xmp><!--</xmp><img src=x onerror=y>--></xmp>" )]
         [DataRow( "<noscript><!--</noscript><img src=x onerror=y>--></noscript>" )]
         [DataRow( "<noembed><!--</noembed><img src=x onerror=y>--></noembed>" )]
@@ -365,7 +365,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
             Assert.IsFalse( output.Contains( "<!" ) );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<button formaction=\"/x\">a</button>", "<button>a</button>" )]
         [DataRow( "<input form=\"f\" type=\"submit\" />", "<input type=\"submit\" />" )]
         public void SanitizeHtml_NotStrict_WithFormSubmitAttribute_RemovesAttribute( string html, string expected )
@@ -375,7 +375,7 @@ namespace Rock.Tests.Utility.ExtensionMethods
             Assert.AreEqual( expected, output );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<a href=\"https://www.rockrms.com/\" target=\"_blank\">Link</a>" )]
         [DataRow( "<a href=\"mailto:a@b.c\">Mail</a>" )]
         [DataRow( "<img src=\"/GetImage.ashx?Id=1\" alt=\"Image\" />" )]
