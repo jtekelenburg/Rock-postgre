@@ -25,7 +25,14 @@ jobs:
             9.0.x
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24.x'
+      - name: Ensure compatible npm version
+        shell: pwsh
+        run: |
+          npm install -g npm@11
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node --version
+          npm --version
       - uses: microsoft/setup-msbuild@v2
       - name: Restore and build solution
         shell: pwsh
