@@ -4,7 +4,7 @@
     <AssemblyTitle>Statement Generator</AssemblyTitle>
     <RootNamespace>Rock.Apps.StatementGenerator</RootNamespace>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net472</TargetFramework>
+    <TargetFramework>net48</TargetFramework>
     <UseWPF>true</UseWPF>
     <ApplicationIcon>resources\statement-printer.ico</ApplicationIcon>
     <Version>1.14.2</Version>
