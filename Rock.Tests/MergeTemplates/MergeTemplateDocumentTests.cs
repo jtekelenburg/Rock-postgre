@@ -66,7 +66,7 @@ namespace Rock.Tests.MergeTemplates
             Assert.AreEqual( "MergeTemplateOutput.docx", document.FileName );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( null, "application/octet-stream" )]
         [DataRow( "", "application/octet-stream" )]
         [DataRow( "   ", "application/octet-stream" )]
@@ -84,7 +84,7 @@ namespace Rock.Tests.MergeTemplates
             Assert.AreEqual( expectedMimeType, document.MimeType );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( null )]
         [DataRow( "" )]
         [DataRow( "text/html; charset=utf-8" )]
