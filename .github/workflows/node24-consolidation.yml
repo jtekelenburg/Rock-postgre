@@ -1,0 +1,75 @@
+name: Node 24 consolidation
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths: ['.github/workflows/node24-consolidation.yml']
+permissions:
+  contents: write
+jobs:
+  consolidate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Update first-party runtime declarations
+        run: |
+          python3 - <<'PY'
+          import json,pathlib,re,subprocess
+          paths=[pathlib.Path(x) for x in subprocess.check_output(['git','ls-files','-z']).decode().split('\0') if x]
+          for p in paths:
+              if any(x.lower() in ('vendor','libs','node_modules','packages','bin','obj') for x in p.parts): continue
+              if p.name=='package.json':
+                  raw=p.read_text(encoding='utf-8-sig')
+                  d=json.loads(raw)
+                  d.setdefault('engines',{}).update(node='>=24.0.0 <25',npm='>=11.0.0 <12')
+                  indent=re.search(r'\n( +)"',raw)
+                  p.write_text(json.dumps(d,indent=len(indent[1]) if indent else 2,ensure_ascii=False)+'\n')
+              elif p.name in ('.nvmrc','.node-version'):
+                  p.write_text('24\n')
+              elif p.parent==pathlib.Path('.github/workflows') and p.suffix in ('.yml','.yaml'):
+                  raw=p.read_text()
+                  new=re.sub(r'(?m)^(\s*node-version:\s*)[^\n#]+',lambda m:m[1]+"'24' " if '#' in raw[m.end():m.end()+1] else m[1]+"'24'",raw)
+                  if new!=raw:p.write_text(new)
+          pathlib.Path('.nvmrc').write_text('24\n')
+          pathlib.Path('.node-version').write_text('24\n')
+          PY
+      - name: Synchronize lockfile root metadata
+        run: |
+          node --version
+          npm --version
+          python3 - <<'PY'
+          import pathlib,json,subprocess
+          for name in subprocess.check_output(['git','ls-files','-z','*package-lock.json']).decode().split('\0'):
+              if not name:continue
+              p=pathlib.Path(name)
+              manifest=json.loads((p.parent/'package.json').read_text(encoding='utf-8-sig'))
+              raw=p.read_text(encoding='utf-8-sig')
+              d=json.loads(raw)
+              if '' in d.get('packages',{}) and 'engines' in manifest:
+                  d['packages']['']['engines']=manifest['engines']
+                  p.write_text(json.dumps(d,indent=2,ensure_ascii=False)+'\n')
+          PY
+          git diff --check
+      - name: Commit runtime declarations
+        run: |
+          git add -u
+          git add .nvmrc .node-version
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'build: standardize Node 24 and npm 11 runtime declarations'
+            git push origin HEAD:feature/postgresql-support
+          fi
+      - name: Validate clean installation across projects
+        run: |
+          failed=0
+          while IFS= read -r -d '' lock; do
+            dir=$(dirname "$lock")
+            echo "::group::$dir"
+            (cd "$dir" && npm ci --ignore-scripts --no-audit --no-fund) || failed=1
+            echo "::endgroup::"
+          done < <(git ls-files -z '*package-lock.json')
+          exit "$failed"
