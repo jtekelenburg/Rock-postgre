@@ -29,10 +29,6 @@ jobs:
                   p.write_text(json.dumps(d,indent=len(indent[1]) if indent else 2,ensure_ascii=False)+'\n')
               elif p.name in ('.nvmrc','.node-version'):
                   p.write_text('24\n')
-              elif p.parent==pathlib.Path('.github/workflows') and p.suffix in ('.yml','.yaml'):
-                  raw=p.read_text()
-                  new=re.sub(r'(?m)^(\s*node-version:\s*)[^\n#]+',lambda m:m[1]+"'24' " if '#' in raw[m.end():m.end()+1] else m[1]+"'24'",raw)
-                  if new!=raw:p.write_text(new)
           pathlib.Path('.nvmrc').write_text('24\n')
           pathlib.Path('.node-version').write_text('24\n')
           PY
@@ -53,16 +49,6 @@ jobs:
                   p.write_text(json.dumps(d,indent=2,ensure_ascii=False)+'\n')
           PY
           git diff --check
-      - name: Commit runtime declarations
-        run: |
-          git add -u
-          git add .nvmrc .node-version
-          if ! git diff --cached --quiet; then
-            git config user.name 'github-actions[bot]'
-            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-            git commit -m 'build: standardize Node 24 and npm 11 runtime declarations'
-            git push origin HEAD:feature/postgresql-support
-          fi
       - name: Validate clean installation across projects
         run: |
           failed=0
@@ -73,3 +59,14 @@ jobs:
             echo "::endgroup::"
           done < <(git ls-files -z '*package-lock.json')
           exit "$failed"
+
+      - name: Commit runtime declarations
+        run: |
+          git add -u
+          git add .nvmrc .node-version
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'build: standardize Node 24 and npm 11 runtime declarations'
+            git push origin HEAD:feature/postgresql-support
+          fi
