@@ -19,7 +19,6 @@ using System.Linq;
 
 using Microsoft.Extensions.Logging;
 
-using Rock.AI.Provider;
 using Rock.Data;
 using Rock.Logging;
 using Rock.Model;
@@ -135,7 +134,7 @@ namespace Rock.Utility
                 // A value that looks encrypted but does not decrypt was most
                 // likely encrypted with a key this server lacks. Encrypting it
                 // again would wrap it twice and lose it.
-                if ( AIProviderContainer.IsRockCiphertextShape( attributeValue.Value ) )
+                if ( Encryption.IsRockCiphertextShape( attributeValue.Value ) )
                 {
                     var message = $"Skipped encrypting the value of attribute {attributeId} for entity {attributeValue.EntityId} because it looks encrypted but could not be decrypted. Check the DataEncryptionKey and OldDataEncryptionKeys settings.";
 
