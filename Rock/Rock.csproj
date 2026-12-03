@@ -60,6 +60,8 @@
     <PackageReference Include="Microsoft.Owin.Cors" Version="4.2.2" />
     <PackageReference Include="Microsoft.Owin.Host.SystemWeb" Version="4.2.2" />
     <PackageReference Include="Microsoft.Owin.Security" Version="4.2.2" />
+    <PackageReference Include="Microsoft.Extensions.AI" Version="10.0.1" />
+    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.0.1" />
     <PackageReference Include="Microsoft.SemanticKernel.Abstractions" Version="1.67.1" />
     <PackageReference Include="Microsoft.SqlServer.Types" Version="11.0.2" />
     <PackageReference Include="Microsoft.Web.Xdt" Version="3.2.0" />
