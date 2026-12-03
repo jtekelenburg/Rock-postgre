@@ -33,7 +33,7 @@ namespace Rock.Tests.Security
     [TestClass]
     public class TransportSecretAttributeTests
     {
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( typeof( MailgunHttp ), "APIKey" )]
         [DataRow( typeof( MailgunHttp ), "HTTPWebhookSigningKey" )]
         [DataRow( typeof( Rock.Communication.Transport.Twilio ), TwilioAttributeKey.AuthToken )]
