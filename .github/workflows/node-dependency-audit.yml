@@ -39,7 +39,7 @@ jobs:
         if: always()
         run: |
           mkdir -p audit-candidate
-          npm install --save-dev --package-lock-only --ignore-scripts --no-fund nodemon@3
+          npm install --save-dev --package-lock-only --ignore-scripts --no-fund --save-exact nodemon@3.1.11
           npm audit fix --package-lock-only --ignore-scripts --no-fund || true
           git diff -- package.json package-lock.json > audit-candidate/root.patch
           cp package.json package-lock.json audit-candidate/
@@ -47,6 +47,7 @@ jobs:
           npm ci --ignore-scripts --no-audit --no-fund
           npm exec --no -- nodemon --version
           npm exec --no -- stylelint --version
+          npm audit --audit-level=low
           git restore -- package.json package-lock.json
       - name: Upload remediation candidate
         if: always()
