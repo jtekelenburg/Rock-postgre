@@ -35,10 +35,7 @@ jobs:
               new=re.sub(rb'(targetFramework=")4\.[567](?:\.[12])?(")',rb'\g<1>4.8\2',new)
               new=re.sub(rb'(sku="\.NETFramework,Version=)v4\.[567](?:\.[12])?(")',rb'\g<1>v4.8\2',new)
               if new!=raw:
-                  old_lines=raw.splitlines(keepends=True)
-                  new_lines=new.splitlines(keepends=True)
-                  if len(old_lines)==len(new_lines):
-                      new=b''.join(re.sub(rb'[ \\t]+(?=\\r?\\n$|$)',b'',line) if line!=old else line for old,line in zip(old_lines,new_lines))
+                  new=re.sub(rb'[ \\t]+(?=\\r?\\n|$)',b'',new)
                   p.write_bytes(new)
                   print(name)
           '@ | python -
