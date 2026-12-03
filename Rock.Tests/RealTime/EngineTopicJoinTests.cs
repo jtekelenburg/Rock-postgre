@@ -61,6 +61,11 @@ namespace Rock.Tests.RealTime
 
         #endregion
 
+        /// <summary>
+        /// Gets or sets the context for the current test, including its cancellation token.
+        /// </summary>
+        public TestContext TestContext { get; set; }
+
         #region Tests
 
         /// <summary>
@@ -68,7 +73,7 @@ namespace Rock.Tests.RealTime
         /// fail and leave the connection not joined.
         /// </summary>
         [TestMethod]
-        [Timeout( TestTimeoutMilliseconds )]
+        [Timeout( TestTimeoutMilliseconds, CooperativeCancellation = true )]
         public async Task ConnectToTopic_ConcurrentFailingJoins_BothFailAndConnectionIsNotJoined()
         {
             var engine = new TestEngine();
@@ -77,7 +82,7 @@ namespace Rock.Tests.RealTime
             var firstJoin = engine.ConnectToTopic( hub, TestEngine.TopicIdentifier, hub.ConnectionIdentifier );
             var secondJoin = engine.ConnectToTopic( hub, TestEngine.TopicIdentifier, hub.ConnectionIdentifier );
 
-            await Task.Delay( BlockedCheckDelayMilliseconds );
+            await Task.Delay( BlockedCheckDelayMilliseconds, TestContext.CancellationToken );
 
             Assert.IsFalse( secondJoin.IsCompleted, "The second join completed while the first join's check was still running." );
             Assert.AreEqual( 1, hub.Gate.ConnectedCallCount );
@@ -97,7 +102,7 @@ namespace Rock.Tests.RealTime
         /// succeed, run the check once and count two joins.
         /// </summary>
         [TestMethod]
-        [Timeout( TestTimeoutMilliseconds )]
+        [Timeout( TestTimeoutMilliseconds, CooperativeCancellation = true )]
         public async Task ConnectToTopic_ConcurrentSucceedingJoins_BothSucceedAndCountTwice()
         {
             var engine = new TestEngine();
@@ -126,7 +131,7 @@ namespace Rock.Tests.RealTime
         /// same connection can still run.
         /// </summary>
         [TestMethod]
-        [Timeout( TestTimeoutMilliseconds )]
+        [Timeout( TestTimeoutMilliseconds, CooperativeCancellation = true )]
         public async Task ConnectToTopic_AfterFailedJoin_LaterJoinCompletes()
         {
             var engine = new TestEngine();
@@ -149,7 +154,7 @@ namespace Rock.Tests.RealTime
         /// that connection to finish its check.
         /// </summary>
         [TestMethod]
-        [Timeout( TestTimeoutMilliseconds )]
+        [Timeout( TestTimeoutMilliseconds, CooperativeCancellation = true )]
         public async Task DisconnectFromTopicAsync_WhileJoinIsRunning_WaitsForJoin()
         {
             var engine = new TestEngine();
@@ -158,7 +163,7 @@ namespace Rock.Tests.RealTime
             var join = engine.ConnectToTopic( hub, TestEngine.TopicIdentifier, hub.ConnectionIdentifier );
             var leave = engine.DisconnectFromTopicAsync( hub, TestEngine.TopicIdentifier, hub.ConnectionIdentifier );
 
-            await Task.Delay( BlockedCheckDelayMilliseconds );
+            await Task.Delay( BlockedCheckDelayMilliseconds, TestContext.CancellationToken );
 
             Assert.IsFalse( leave.IsCompleted, "The leave completed while the join's check was still running." );
 
@@ -175,7 +180,7 @@ namespace Rock.Tests.RealTime
         /// its check, and the join must still finish cleanly afterwards.
         /// </summary>
         [TestMethod]
-        [Timeout( TestTimeoutMilliseconds )]
+        [Timeout( TestTimeoutMilliseconds, CooperativeCancellation = true )]
         public async Task ClientDisconnectedAsync_WhileJoinIsRunning_DoesNotWait()
         {
             var engine = new TestEngine();
@@ -198,7 +203,7 @@ namespace Rock.Tests.RealTime
         /// connections.
         /// </summary>
         [TestMethod]
-        [Timeout( TestTimeoutMilliseconds )]
+        [Timeout( TestTimeoutMilliseconds, CooperativeCancellation = true )]
         public async Task ConnectToTopic_HeldJoinOnOneConnection_DoesNotBlockOtherConnections()
         {
             var engine = new TestEngine();
@@ -239,7 +244,7 @@ namespace Rock.Tests.RealTime
         /// succeed, run the check once and count every join.
         /// </summary>
         [TestMethod]
-        [Timeout( TestTimeoutMilliseconds )]
+        [Timeout( TestTimeoutMilliseconds, CooperativeCancellation = true )]
         public async Task ConnectToTopic_ManyConcurrentJoinsOnOneConnection_AllCounted()
         {
             var engine = new TestEngine();
@@ -265,10 +270,11 @@ namespace Rock.Tests.RealTime
         /// <summary>
         /// Waits for the task, failing the test if it does not finish in time.
         /// </summary>
-        private static async Task WithTimeout( Task task )
+        private async Task WithTimeout( Task task )
         {
-            if ( await Task.WhenAny( task, Task.Delay( AwaitTimeoutMilliseconds ) ) != task )
+            if ( await Task.WhenAny( task, Task.Delay( AwaitTimeoutMilliseconds, TestContext.CancellationToken ) ) != task )
             {
+                TestContext.CancellationToken.ThrowIfCancellationRequested();
                 Assert.Fail( "The operation did not complete in time." );
             }
 
@@ -278,7 +284,7 @@ namespace Rock.Tests.RealTime
         /// <summary>
         /// Waits for the task, failing the test if it does not finish in time.
         /// </summary>
-        private static async Task<T> WithTimeout<T>( Task<T> task )
+        private async Task<T> WithTimeout<T>( Task<T> task )
         {
             await WithTimeout( ( Task ) task );
 
@@ -288,7 +294,7 @@ namespace Rock.Tests.RealTime
         /// <summary>
         /// Checks that the task fails with the expected exception in time.
         /// </summary>
-        private static async Task AssertThrowsAsync<TException>( Task task )
+        private async Task AssertThrowsAsync<TException>( Task task )
             where TException : Exception
         {
             try
