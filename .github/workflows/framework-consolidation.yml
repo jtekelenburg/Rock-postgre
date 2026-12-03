@@ -78,10 +78,11 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
         with:
           vs-version: '[18.0,)'
+      - uses: NuGet/setup-nuget@v2
       - name: Restore legacy RockWeb packages
         shell: pwsh
         run: |
-          nuget restore RockWeb/packages.config -PackagesDirectory packages -NonInteractive
+          nuget restore RockWeb/packages.config -PackagesDirectory (Join-Path $PWD 'packages') -NonInteractive
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $missing = @()
           Get-ChildItem RockWeb/Bin -Filter *.refresh | ForEach-Object {
@@ -102,7 +103,7 @@ jobs:
           git grep -n -E '<TargetFrameworks?>|<TargetFrameworkVersion>' -- '*.csproj' '*.vbproj' '*.fsproj'
           $solution = Get-ChildItem -Path . -Filter Rock.sln | Select-Object -First 1
           if (!$solution) { throw 'Rock.sln not found' }
-          msbuild $solution.FullName /restore /p:RestorePackagesConfig=true /p:Configuration=Release /m /bl:framework-build.binlog
+          msbuild $solution.FullName /restore /p:RestorePackagesConfig=true /p:Configuration=Release /warnAsError:MSB3030 /m /bl:framework-build.binlog
           exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         if: always()
