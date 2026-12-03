@@ -39,10 +39,14 @@ jobs:
         if: always()
         run: |
           mkdir -p audit-candidate
+          npm install --save-dev --package-lock-only --ignore-scripts --no-fund nodemon@3
           npm audit fix --package-lock-only --ignore-scripts --no-fund || true
           git diff -- package.json package-lock.json > audit-candidate/root.patch
           cp package.json package-lock.json audit-candidate/
           npm audit --json > audit-candidate/audit.json || true
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm exec --no -- nodemon --version
+          npm exec --no -- stylelint --version
           git restore -- package.json package-lock.json
       - name: Upload remediation candidate
         if: always()
@@ -50,6 +54,18 @@ jobs:
         with:
           name: root-npm-remediation
           path: audit-candidate/
+      - name: Audit all nested lockfiles
+        if: always()
+        run: |
+          failed=0
+          while IFS= read -r -d '' lock; do
+            dir=$(dirname "$lock")
+            [ "$dir" = "." ] && continue
+            echo "::group::$dir"
+            (cd "$dir" && npm audit --package-lock-only --audit-level=low) || failed=1
+            echo "::endgroup::"
+          done < <(git ls-files -z '*package-lock.json')
+          exit "$failed"
       - name: Inventory nested manifests
         if: always()
         run: git ls-files '*package.json' '*package-lock.json'
