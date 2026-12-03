@@ -197,7 +197,7 @@ namespace Rock.Tests.Model
 
         #region Other verbs (encoded)
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "PROCESS" )]
         [DataRow( "MATCHED" )]
         [DataRow( "UNMATCHED" )]
@@ -216,7 +216,7 @@ namespace Rock.Tests.Model
             Assert.IsTrue( html.Contains( EncodedMarker ), html );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "LOGIN" )]
         [DataRow( "SENT" )]
         [DataRow( "STEPADDED" )]
@@ -231,7 +231,7 @@ namespace Rock.Tests.Model
             Assert.IsTrue( html.Contains( EncodedBoldMarker ), html );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "CONNECTIONREQUESTADDED" )]
         [DataRow( "CONNECTIONREQUESTCONNECTED" )]
         [DataRow( "CONNECTIONREQUESTSTATUSMODIFY" )]
@@ -358,7 +358,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( "<strong>S</strong><em>E</em><b>B</b><br><span class=\"label\">L</span><img src=\"/GetImage.ashx?id=1&amp;width=50\" alt=\"A &amp; B\">", value );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "https://www.rockrms.com/a?b=1" )]
         [DataRow( "http://www.rockrms.com/" )]
         [DataRow( "mailto:ted@rocksolidchurchdemo.com" )]
@@ -373,7 +373,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( $"<a href=\"{href}\">x</a>", value );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "javascript:alert(1)" )]
         [DataRow( "JaVaScRiPt:alert(1)" )]
         [DataRow( " javascript:alert(1)" )]
@@ -439,7 +439,7 @@ namespace Rock.Tests.Model
             }
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "javascript:alert(1)" )]
         [DataRow( "data:image/svg+xml,<svg onload=alert(1)>" )]
         [DataRow( "mailto:x@example.com" )]
@@ -459,7 +459,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( "&lt;img src=x onerror=alert(1)", value );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "hello <img src=x onerror=alert(3)" )]
         [DataRow( "<details open ontoggle=alert(8)" )]
         [DataRow( "<a href=javascript:alert(5)" )]
@@ -471,7 +471,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( input.EncodeHtml(), value );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<img\fsrc=x\fonerror=alert(1)>" )]
         [DataRow( "<a\fhref=javascript:alert(3)>x</a>" )]
         public void AttributeValueHistory_WithFormFeedSeparators_DoesNotPassMarkupThrough( string input )
@@ -481,7 +481,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( input.EncodeHtml(), value );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<!a>" )]
         [DataRow( "<!>" )]
         [DataRow( "<!-->" )]
@@ -500,7 +500,7 @@ namespace Rock.Tests.Model
             Assert.IsFalse( value.Contains( "onerror" ), value );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<plaintext />" )]
         [DataRow( "<plaintext>x" )]
         [DataRow( "<textarea></textarea>" )]
@@ -583,7 +583,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( "<a href=\"https://evil.example/login\"><span></span></a><i class=\"fa fa-facebook\"></i><span class=\"label label-success text-muted badge\">L</span><i class=\"fab fas far fa-2x\"></i>", value );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<a href=\"https://x.example/\" target=\"_blank\">x</a>", "<a href=\"https://x.example/\" target=\"_blank\" rel=\"noopener noreferrer\">x</a>" )]
         [DataRow( "<a href=\"https://x.example/\" target=\" _BLANK \">x</a>", "<a href=\"https://x.example/\" target=\"_blank\" rel=\"noopener noreferrer\">x</a>" )]
         [DataRow( "<a href=\"https://x.example/\" target=\"_top\">x</a>", "<a href=\"https://x.example/\">x</a>" )]
@@ -593,7 +593,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( expected, GetAttributeFieldValue( input ) );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "<p>a</p><p>b</p>", "a<br>b" )]
         [DataRow( "<p>a</p>\r\n<p>b</p>", "a\r\n<br>b" )]
         [DataRow( "<ul><li>a</li><li>b</li><li>c</li></ul>", "a<br>b<br>c" )]
@@ -633,7 +633,7 @@ namespace Rock.Tests.Model
             Assert.AreEqual( "x &lt; 3 and y &gt; 2", GetAttributeFieldValue( "x < 3 and y > 2" ) );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "Tom &amp; Jerry", "Tom &amp; Jerry" )]
         [DataRow( "Tom & Jerry", "Tom &amp; Jerry" )]
         [DataRow( "O&#39;Brien &lt;b&gt;", "O&#39;Brien &lt;b&gt;" )]
