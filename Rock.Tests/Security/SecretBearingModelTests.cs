@@ -35,7 +35,7 @@ namespace Rock.Tests.Security
     [TestClass]
     public class SecretBearingModelTests
     {
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( typeof( IdentityVerification ) )]
         [DataRow( typeof( IdentityVerificationCode ) )]
 #pragma warning disable CS0618 // Type or member is obsolete
@@ -50,7 +50,7 @@ namespace Rock.Tests.Security
             Assert.IsTrue( attribute.ExcludedFeatures.HasFlag( CodeGenFeature.DefaultRestController ) );
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "Rock.Rest.Controllers.IdentityVerificationsController" )]
         [DataRow( "Rock.Rest.Controllers.IdentityVerificationCodesController" )]
         [DataRow( "Rock.Rest.Controllers.AIProvidersController" )]
@@ -130,7 +130,7 @@ namespace Rock.Tests.Security
 #pragma warning restore CS0618 // Type or member is obsolete
         }
 
-        [DataTestMethod]
+        [TestMethod]
         [DataRow( "sk-proj-TH164_test-key" )]
         [DataRow( "sk-abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHIJKL" )]
         [DataRow( "c2stcHJvai1USDE2NF90ZXN0LWtleQ==" )]
