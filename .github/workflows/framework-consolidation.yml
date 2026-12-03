@@ -63,6 +63,18 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify Node and npm build prerequisites
+        shell: pwsh
+        run: |
+          node --version
+          npm --version
+          node -e "const v=process.versions.node.split('.').map(Number); if(v[0]!==24 || v[1]<5) process.exit(1)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $v = [version](npm --version)
+          if ($v.Major -ne 11 -or $v.Minor -lt 5) { throw 'npm 11.5 or later within major 11 is required' }
       - uses: microsoft/setup-msbuild@v2
       - name: Inventory and build solution
         shell: pwsh
