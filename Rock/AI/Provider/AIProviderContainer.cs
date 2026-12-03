@@ -255,48 +255,7 @@ namespace Rock.AI.Provider
         /// <returns><c>true</c> if the value looks like Rock ciphertext; otherwise <c>false</c>.</returns>
         internal static bool IsRockCiphertextShape( string value )
         {
-            const int blockLength = 16;
-            const int headerLength = sizeof( int ) + blockLength;
-
-            if ( string.IsNullOrWhiteSpace( value ) || value.Length % 4 != 0 )
-            {
-                return false;
-            }
-
-            byte[] bytes;
-
-            try
-            {
-                bytes = Convert.FromBase64String( value );
-            }
-            catch ( FormatException )
-            {
-                return false;
-            }
-
-            if ( bytes.Length < headerLength + blockLength || BitConverter.ToInt32( bytes, 0 ) != blockLength )
-            {
-                return false;
-            }
-
-            /*
-                10/15/2026 - MSE
-
-                EncryptString now writes the v2 format, which adds a 32 byte
-                HMAC tag and a "V2" footer after the AES blocks. Older values
-                are still in the v1 format, so recognize both.
-
-                Reason: Do not encrypt an already encrypted v2 secret key a
-                second time.
-            */
-            const int v2TrailerLength = 32 + 2;
-
-            var isV2 = bytes.Length >= headerLength + blockLength + v2TrailerLength
-                && bytes[bytes.Length - 2] == ( byte ) 'V'
-                && bytes[bytes.Length - 1] == ( byte ) '2'
-                && ( bytes.Length - headerLength - v2TrailerLength ) % blockLength == 0;
-
-            return isV2 || ( bytes.Length - headerLength ) % blockLength == 0;
+            return Rock.Security.Encryption.IsRockCiphertextShape( value );
         }
     }
 }
