@@ -25,8 +25,8 @@ jobs:
     env:
       ROCK_POSTGRES_TEST_CONNECTION: 'Host=127.0.0.1;Port=55432;Database=postgres;Username=rocktest;Password=ci-only-disposable'
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
       - name: Provision PostgreSQL 17
@@ -56,7 +56,7 @@ jobs:
         run: dotnet test tools/Rock.PostgreSql.Compatibility/Rock.PostgreSql.Compatibility.csproj --configuration Release --logger trx
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: postgresql-test-results
           path: tools/Rock.PostgreSql.Compatibility/TestResults/*.trx
@@ -65,13 +65,13 @@ jobs:
     runs-on: windows-2022
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: '8.0.x'
       - name: Test native migration dispatch
         run: dotnet test Rock.Tests/Rock.Tests.csproj --configuration Release --filter FullyQualifiedName~ProviderDispatchTests --logger trx
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         if: always()
         with:
           name: native-migration-test-results
