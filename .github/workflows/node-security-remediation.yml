@@ -1,0 +1,56 @@
+name: Apply Node security remediation
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths:
+      - '.github/workflows/node-security-remediation.yml'
+permissions:
+  contents: write
+concurrency:
+  group: node-security-remediation
+  cancel-in-progress: false
+jobs:
+  remediate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/postgresql-support
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Resolve and validate each dependency tree
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          while IFS= read -r -d '' lock; do
+            dir=$(dirname "$lock")
+            echo "::group::$dir"
+            if (
+              set -e
+              cd "$dir"
+              if [ "$dir" = "." ]; then
+                npm install --save-dev --save-exact --package-lock-only --ignore-scripts --no-fund nodemon@3.1.11 || exit 1
+              fi
+              npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+              npm ci --ignore-scripts --no-audit --no-fund || exit 1
+              npm audit --audit-level=low || exit 1
+            ); then
+              git add -- "$dir/package.json" "$lock"
+            else
+              git restore -- "$dir/package.json" "$lock"
+              failed=1
+              echo "::warning::Unresolved dependency audit in $dir"
+            fi
+            echo "::endgroup::"
+          done < <(git ls-files -z '*package-lock.json')
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'fix: apply validated npm security remediation'
+            git push origin HEAD:feature/postgresql-support
+          fi
+          exit "$failed"
