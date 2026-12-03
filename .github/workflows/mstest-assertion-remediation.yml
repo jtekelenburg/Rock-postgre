@@ -1,0 +1,68 @@
+name: Modernize MSTest assertions
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths: ['.github/workflows/mstest-assertion-remediation.yml']
+permissions:
+  contents: write
+concurrency:
+  group: rock-runtime-consolidation
+  cancel-in-progress: false
+jobs:
+  assertions:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/postgresql-support
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: microsoft/setup-msbuild@v2
+      - name: Restore test projects
+        shell: pwsh
+        run: |
+          foreach ($project in @('Rock.Tests/Rock.Tests.csproj','Rock.Tests.Integration/Rock.Tests.Integration.csproj')) {
+            msbuild $project /t:Restore /p:RestorePackagesConfig=true
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Apply official analyzer code fixes
+        shell: pwsh
+        run: |
+          foreach ($project in @('Rock.Tests/Rock.Tests.csproj','Rock.Tests.Integration/Rock.Tests.Integration.csproj')) {
+            dotnet format analyzers $project --diagnostics MSTEST0037 --severity warn --no-restore --verbosity diagnostic
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          git diff --check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git diff --stat
+          $unexpected = git diff --name-only | Where-Object { $_ -notmatch '^Rock\.Tests(\.Integration)?/.*\.cs$' }
+          if ($unexpected) { throw "Unexpected changed files: $unexpected" }
+          git diff > mstest-assertions.patch
+      - name: Compile and verify analyzer fixes
+        shell: pwsh
+        run: |
+          foreach ($project in @('Rock.Tests/Rock.Tests.csproj','Rock.Tests.Integration/Rock.Tests.Integration.csproj')) {
+            msbuild $project /p:Configuration=Release /p:WarningsAsErrors=MSTEST0037 /m
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Commit validated assertion changes
+        shell: pwsh
+        run: |
+          git diff --quiet
+          if ($LASTEXITCODE -eq 0) { Write-Host 'No assertion edits generated'; exit 0 }
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -u -- Rock.Tests Rock.Tests.Integration
+          git commit -m "test: modernize assertions using MSTest analyzer fixes"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git pull --rebase origin feature/postgresql-support
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          git push origin HEAD:feature/postgresql-support
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mstest-assertion-patch
+          path: mstest-assertions.patch
