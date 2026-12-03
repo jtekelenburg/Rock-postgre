@@ -35,6 +35,21 @@ jobs:
         run: npm ci --ignore-scripts --no-audit --no-fund
       - name: Audit dependency tree
         run: npm audit --audit-level=high
+      - name: Generate non-breaking remediation candidate
+        if: always()
+        run: |
+          mkdir -p audit-candidate
+          npm audit fix --package-lock-only --ignore-scripts --no-fund || true
+          git diff -- package.json package-lock.json > audit-candidate/root.patch
+          cp package.json package-lock.json audit-candidate/
+          npm audit --json > audit-candidate/audit.json || true
+          git restore -- package.json package-lock.json
+      - name: Upload remediation candidate
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: root-npm-remediation
+          path: audit-candidate/
       - name: Inventory nested manifests
         if: always()
         run: git ls-files '*package.json' '*package-lock.json'
