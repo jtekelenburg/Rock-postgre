@@ -1,0 +1,31 @@
+name: .NET framework inventory
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths: ['.github/workflows/dotnet-framework-inventory.yml']
+permissions:
+  contents: read
+jobs:
+  inventory:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Inventory framework declarations and SDK settings
+        run: |
+          python3 - <<'PY' | tee dotnet-inventory.txt
+          import pathlib, subprocess, re
+          for name in subprocess.check_output(['git','ls-files','-z']).decode().split('\0'):
+              p=pathlib.Path(name)
+              if not name or not p.is_file(): continue
+              if p.suffix.lower() not in ('.csproj','.vbproj','.fsproj','.props','.targets','.config','.json','.yml','.yaml','.refresh','.sln','.nuspec','.pubxml','.ps1','.sh'): continue
+              try: s=p.read_text(encoding='utf-8-sig')
+              except UnicodeError: continue
+              for i,line in enumerate(s.splitlines(),1):
+                  if re.search(r'TargetFramework|targetFramework|supportedRuntime|dotnet-version|DOTNET_VERSION|net(?:standard|coreapp)?[0-9]+(?:\.[0-9]+)*|\.NETFramework,Version|<RuntimeFrameworkVersion>',line,re.I) or p.name=='global.json':
+                      print(f'{name}:{i}: {line.strip()[:500]}')
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dotnet-framework-inventory
+          path: dotnet-inventory.txt
