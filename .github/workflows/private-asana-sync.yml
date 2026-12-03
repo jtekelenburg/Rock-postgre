@@ -69,7 +69,7 @@ jobs:
 
       - name: Create public repo token
         id: app
-        uses: actions/create-github-app-token@v2
+        uses: actions/create-github-app-token@v3
         with:
           app-id: ${{ vars.SHIP_APP_ID }}
           private-key: ${{ secrets.SHIP_APP_PRIVATE_KEY }}
