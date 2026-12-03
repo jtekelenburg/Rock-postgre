@@ -11,6 +11,10 @@ on:
       - 'Directory.Build.props'
       - 'Directory.Build.targets'
       - 'RockWeb/web.config'
+      - '**/packages.config'
+      - '**/*.dll.refresh'
+      - '**/NuGet.Config'
+      - '**/nuget.config'
 permissions:
   contents: read
 jobs:
@@ -35,6 +39,11 @@ jobs:
           node --version
           npm --version
       - uses: microsoft/setup-msbuild@v2
+      - name: Restore legacy RockWeb packages
+        shell: pwsh
+        run: |
+          nuget restore RockWeb/packages.config -PackagesDirectory packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Restore and build solution
         shell: pwsh
         run: msbuild Rock.sln /restore /m /p:Configuration=Release /p:RestorePackagesConfig=true /bl:solution-build.binlog
