@@ -78,6 +78,23 @@ jobs:
       - uses: microsoft/setup-msbuild@v2
         with:
           vs-version: '[18.0,)'
+      - name: Restore legacy RockWeb packages
+        shell: pwsh
+        run: |
+          nuget restore RockWeb/packages.config -PackagesDirectory packages -NonInteractive
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $missing = @()
+          Get-ChildItem RockWeb/Bin -Filter *.refresh | ForEach-Object {
+            $reference = (Get-Content $_.FullName -Raw).Trim()
+            if ($reference -match '^\.\.\\packages\\') {
+              $target = Join-Path (Resolve-Path RockWeb) $reference
+              if (!(Test-Path -LiteralPath $target -PathType Leaf)) { $missing += $target }
+            }
+          }
+          if ($missing.Count -gt 0) {
+            $missing | ForEach-Object { Write-Host "Missing package asset: $_" }
+            throw "$($missing.Count) legacy package assets are missing"
+          }
       - name: Inventory and build solution
         shell: pwsh
         run: |
