@@ -8,7 +8,8 @@ namespace Rock.Data.Database.PostgreSql
 {
     internal sealed class PostgreSqlEfStorageMetadataReader
     {
-        internal IReadOnlyList<PostgreSqlTableDefinition> Read(System.Data.Entity.DbContext context)
+        internal IReadOnlyList<PostgreSqlTableDefinition> Read(System.Data.Entity.DbContext context,
+            Func<string,string,string,Tuple<string,string>> reviewedExpressions = null)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             var workspace = ((IObjectContextAdapter)context).ObjectContext.MetadataWorkspace;
@@ -28,11 +29,24 @@ namespace Rock.Data.Database.PostgreSql
                     var primitive = property.TypeUsage.EdmType as PrimitiveType;
                     if (primitive == null) throw new NotSupportedException("Nonprimitive storage column: " + property.Name);
                     var generated = property.StoreGeneratedPattern;
-                    if (generated == StoreGeneratedPattern.Computed)
+                    // Resolver supplies explicitly reviewed PostgreSQL SQL, never raw SQL Server expressions.
+                    var expressions = reviewedExpressions?.Invoke(table.Schema, table.Name, property.Name);
+                    var defaultExpression = expressions?.Item1;
+                    var generatedExpression = expressions?.Item2;
+                    if (defaultExpression != null && generatedExpression != null)
+                        throw new InvalidOperationException("Conflicting expressions: " + table.Name + "." + property.Name);
+                    if (generated == StoreGeneratedPattern.Identity && expressions != null &&
+                        (defaultExpression != null || generatedExpression != null))
+                        throw new InvalidOperationException("Identity cannot have an explicit expression: " + property.Name);
+                    if (generated != StoreGeneratedPattern.Computed && generatedExpression != null)
+                        throw new InvalidOperationException("Unexpected computed expression: " + property.Name);
+                    if (generated == StoreGeneratedPattern.Computed && string.IsNullOrWhiteSpace(generatedExpression))
                         throw new NotSupportedException("Computed column requires explicit conversion: " + table.Name + "." + property.Name);
                     table.Columns.Add(new PostgreSqlColumnDefinition
                     {
                         Name = property.Name,
+                        DefaultExpression = defaultExpression,
+                        GeneratedExpression = generatedExpression,
                         ClrType = primitive.ClrEquivalentType,
                         Nullable = property.Nullable,
                         Identity = generated == StoreGeneratedPattern.Identity,
