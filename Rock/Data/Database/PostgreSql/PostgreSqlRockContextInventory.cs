@@ -62,6 +62,15 @@ namespace Rock.Data.Database.PostgreSql
                             catch (NotSupportedException) { }
                             catch (ArgumentException) { }
                         }
+                        var reviewReasons = new JArray();
+                        if (candidate == null) reviewReasons.Add("Unsupported type mapping");
+                        if (semanticReview) reviewReasons.Add("SQL Server-specific type semantics");
+                        if (primitive != null && primitive.ClrEquivalentType == typeof(string))
+                            reviewReasons.Add("Verify source collation, Unicode and comparison semantics");
+                        if (property.ConcurrencyMode == System.Data.Entity.Core.Metadata.Edm.ConcurrencyMode.Fixed)
+                            reviewReasons.Add("Verify optimistic concurrency behavior");
+                        if (property.StoreGeneratedPattern == System.Data.Entity.Core.Metadata.Edm.StoreGeneratedPattern.Computed)
+                            reviewReasons.Add("Review store-generated expression or concurrency token");
                         columns.Add(new JObject
                         {
                             ["name"] = property.Name,
@@ -71,7 +80,9 @@ namespace Rock.Data.Database.PostgreSql
                             ["scale"] = scale,
                             ["nullable"] = property.Nullable,
                             ["candidatePostgreSqlType"] = candidate,
-                            ["requiresTypeReview"] = candidate == null || semanticReview,
+                            ["requiresTypeReview"] = candidate == null || semanticReview || (primitive != null && primitive.ClrEquivalentType == typeof(string)),
+                            ["concurrencyMode"] = property.ConcurrencyMode.ToString(),
+                            ["reviewReasons"] = reviewReasons,
                             ["storeGeneratedPattern"] = property.StoreGeneratedPattern.ToString(),
                             ["requiresComputedReview"] = property.StoreGeneratedPattern ==
                                 System.Data.Entity.Core.Metadata.Edm.StoreGeneratedPattern.Computed
