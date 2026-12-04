@@ -13,6 +13,7 @@ namespace Rock.Data.Database.PostgreSql
             var manifest = new PostgreSqlBaselineManifest(version, new PostgreSqlEfStorageMetadataReader().Read(context));
             VisitForeignKeys(context, (schema, table, name, columns, targetSchema, targetTable, targetColumns, action) =>
                 manifest.RequireForeignKey(schema, table, columns, targetSchema, targetTable, targetColumns, action));
+            ReadIndexes(context, manifest);
             return manifest;
         }
 
@@ -23,6 +24,43 @@ namespace Rock.Data.Database.PostgreSql
             VisitForeignKeys(context, (schema, table, name, columns, targetSchema, targetTable, targetColumns, action) =>
                 statements.Add(generator.AddForeignKey(schema, table, name, columns, targetSchema, targetTable, targetColumns, action)));
             return statements;
+        }
+
+        private static void ReadIndexes(System.Data.Entity.DbContext context, PostgreSqlBaselineManifest manifest)
+        {
+            var workspace = ((IObjectContextAdapter)context).ObjectContext.MetadataWorkspace;
+            foreach (var container in workspace.GetItems<EntityContainer>(DataSpace.SSpace))
+            foreach (var set in container.BaseEntitySets.OfType<EntitySet>())
+            {
+                var entries = new List<Tuple<string,string,int,bool>>();
+                foreach (var property in set.ElementType.Properties)
+                foreach (var metadata in property.MetadataProperties)
+                {
+                    if (metadata.Name != "Index" && !metadata.Name.EndsWith(":Index", StringComparison.Ordinal))
+                        continue;
+                    var annotation = metadata.Value as System.Data.Entity.Infrastructure.Annotations.IndexAnnotation;
+                    if (annotation == null)
+                        throw new NotSupportedException("Unrecognized index metadata: " + property.Name);
+                    foreach (var index in annotation.Indexes)
+                    {
+                        if (string.IsNullOrEmpty(index.Name))
+                            throw new NotSupportedException("Unnamed index requires explicit review: " + property.Name);
+                        if (index.IsClusteredConfigured && index.IsClustered)
+                            throw new NotSupportedException("Clustered index requires explicit PostgreSQL review: " + index.Name);
+                        entries.Add(Tuple.Create(index.Name, property.Name, index.Order, index.IsUniqueConfigured && index.IsUnique));
+                    }
+                }
+                foreach (var group in entries.GroupBy(e => e.Item1, StringComparer.Ordinal))
+                {
+                    var parts = group.OrderBy(e => e.Item3).ToArray();
+                    if (parts.Length > 1 && (parts.Any(e => e.Item3 < 0) ||
+                        parts.Select(e => e.Item3).Distinct().Count() != parts.Length))
+                        throw new NotSupportedException("Ambiguous composite index order: " + group.Key);
+                    manifest.RequireIndex(string.IsNullOrEmpty(set.Schema) ? "dbo" : set.Schema,
+                        string.IsNullOrEmpty(set.Table) ? set.Name : set.Table,
+                        parts.Select(e => e.Item2).ToArray(), parts.Any(e => e.Item4));
+                }
+            }
         }
 
         private static void VisitForeignKeys(System.Data.Entity.DbContext context,
