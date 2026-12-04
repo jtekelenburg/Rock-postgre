@@ -56,6 +56,7 @@ namespace Rock.Data.Database.PostgreSql
                         issues.Add(name + ": default/generated expression mismatch");
                     if (column.Identity && !found.Item6) issues.Add(name + ": missing owned identity sequence");
                     if (!column.Identity && found.Item6) issues.Add(name + ": unexpected owned sequence");
+                    if (column.Identity && found.Item6) ValidateSequence(transaction, table, column, issues);
                 }
                 command.CommandText = @"SELECT a.attname FROM pg_catalog.pg_constraint p
                     JOIN pg_catalog.pg_class c ON c.oid=p.conrelid
@@ -68,6 +69,31 @@ namespace Rock.Data.Database.PostgreSql
                 if (!keys.SequenceEqual(table.PrimaryKey, StringComparer.Ordinal)) issues.Add(label + ": primary key mismatch");
             }
             return issues;
+        }
+
+
+        // The generated baseline uses default ascending, noncycling identity sequences.
+        // Inspect configuration only; never consume nextval during validation.
+        private static void ValidateSequence(DbTransaction transaction, PostgreSqlTableDefinition table,
+            PostgreSqlColumnDefinition column, List<string> issues)
+        {
+            using var cmd = transaction.Connection.CreateCommand();
+            cmd.Transaction = transaction;
+            cmd.CommandText = @"SELECT s.seqstart,s.seqincrement,s.seqmin,s.seqmax,s.seqcycle
+                FROM pg_catalog.pg_sequence s
+                WHERE s.seqrelid=pg_catalog.pg_get_serial_sequence(
+                    pg_catalog.quote_ident(@schema)||'.'||pg_catalog.quote_ident(@table),@column)::regclass";
+            Add(cmd,"schema",table.Schema);
+            Add(cmd,"table",table.Name);
+            Add(cmd,"column",column.Name);
+            var label = table.Schema + "." + table.Name + "." + column.Name;
+            using var reader = cmd.ExecuteReader();
+            if (!reader.Read()) { issues.Add(label + ": missing sequence configuration"); return; }
+            var type = PostgreSqlSchemaTypeMapper.Map(column.ClrType,column.MaxLength,column.Precision,column.Scale);
+            long max = type == "smallint" ? short.MaxValue : type == "integer" ? int.MaxValue : long.MaxValue;
+            if (reader.GetInt64(0) != 1 || reader.GetInt64(1) != 1 ||
+                reader.GetInt64(2) != 1 || reader.GetInt64(3) != max || reader.GetBoolean(4))
+                issues.Add(label + ": identity sequence configuration mismatch");
         }
 
         private static string Normalize(string type)
