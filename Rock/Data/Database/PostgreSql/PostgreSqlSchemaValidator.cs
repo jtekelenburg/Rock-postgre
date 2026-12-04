@@ -25,17 +25,20 @@ namespace Rock.Data.Database.PostgreSql
                 using var command = connection.CreateCommand();
                 command.Transaction = transaction;
                 command.CommandText = @"SELECT a.attname, pg_catalog.format_type(a.atttypid,a.atttypmod),
-                    a.attnotnull, a.attidentity::text, a.attgenerated::text
+                    a.attnotnull, a.attidentity::text, a.attgenerated::text,
+                    pg_catalog.pg_get_expr(d.adbin,d.adrelid),
+                    pg_catalog.pg_get_serial_sequence(pg_catalog.quote_ident(n.nspname)||'.'||pg_catalog.quote_ident(c.relname),a.attname) IS NOT NULL
                     FROM pg_catalog.pg_attribute a
                     JOIN pg_catalog.pg_class c ON c.oid=a.attrelid
                     JOIN pg_catalog.pg_namespace n ON n.oid=c.relnamespace
+                    LEFT JOIN pg_catalog.pg_attrdef d ON d.adrelid=a.attrelid AND d.adnum=a.attnum
                     WHERE n.nspname=@schema AND c.relname=@table AND c.relkind IN ('r','p')
                     AND a.attnum>0 AND NOT a.attisdropped";
                 Add(command, "schema", table.Schema);
                 Add(command, "table", table.Name);
-                var actual = new Dictionary<string, Tuple<string,bool,string,string>>(StringComparer.Ordinal);
+                var actual = new Dictionary<string, Tuple<string,bool,string,string,string,bool>>(StringComparer.Ordinal);
                 using (var reader = command.ExecuteReader())
-                    while (reader.Read()) actual.Add(reader.GetString(0), Tuple.Create(reader.GetString(1),reader.GetBoolean(2),reader.GetString(3),reader.GetString(4)));
+                    while (reader.Read()) actual.Add(reader.GetString(0), Tuple.Create(reader.GetString(1),reader.GetBoolean(2),reader.GetString(3),reader.GetString(4),reader.IsDBNull(5) ? null : reader.GetString(5),reader.GetBoolean(6)));
                 if (actual.Count == 0) { issues.Add(label + ": missing table or columns"); continue; }
                 foreach (var column in table.Columns)
                 {
@@ -46,6 +49,13 @@ namespace Rock.Data.Database.PostgreSql
                     if (found.Item2 == column.Nullable) issues.Add(name + ": nullability mismatch");
                     if (found.Item3 != (column.Identity ? "d" : "")) issues.Add(name + ": identity mismatch");
                     if (found.Item4 != (column.GeneratedExpression != null ? "s" : "")) issues.Add(name + ": generated column mismatch");
+                    // Compare canonical catalog expressions exactly; equivalent SQL spellings
+                    // may require explicit review rather than unsafe text normalization.
+                    var expression = column.GeneratedExpression ?? column.DefaultExpression;
+                    if (!column.Identity && !string.Equals(expression, found.Item5, StringComparison.Ordinal))
+                        issues.Add(name + ": default/generated expression mismatch");
+                    if (column.Identity && !found.Item6) issues.Add(name + ": missing owned identity sequence");
+                    if (!column.Identity && found.Item6) issues.Add(name + ": unexpected owned sequence");
                 }
                 command.CommandText = @"SELECT a.attname FROM pg_catalog.pg_constraint p
                     JOIN pg_catalog.pg_class c ON c.oid=p.conrelid
