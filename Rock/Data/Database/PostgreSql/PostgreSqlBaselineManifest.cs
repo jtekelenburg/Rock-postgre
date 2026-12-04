@@ -53,6 +53,20 @@ namespace Rock.Data.Database.PostgreSql
             checks.Add(check);
         }
 
+        internal string ExportIdentityInventory()
+        {
+            var items = new List<object>();
+            foreach (var table in Tables.OrderBy(t => t.Schema, StringComparer.Ordinal)
+                .ThenBy(t => t.Name, StringComparer.Ordinal))
+            {
+                items.Add(new { kind = "table", identity = new[] { table.Schema, table.Name } });
+                foreach (var column in table.Columns.OrderBy(c => c.Name, StringComparer.Ordinal))
+                    items.Add(new { kind = "column", identity = new[] { table.Schema, table.Name, column.Name } });
+            }
+            return Newtonsoft.Json.JsonConvert.SerializeObject(new { formatVersion = 1, items },
+                Newtonsoft.Json.Formatting.Indented);
+        }
+
         // Structural validation only; completeness and offline sequence state require separate certification.
         internal IReadOnlyList<string> Validate(DbTransaction transaction)
         {
