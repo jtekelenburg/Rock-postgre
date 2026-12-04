@@ -97,7 +97,42 @@ namespace Rock.Data.Database.PostgreSql
                     });
                 }
                 if (tables.Count == 0) throw new InvalidOperationException("No mapped storage tables found.");
-                return new JObject { ["formatVersion"] = 1, ["tableCount"] = tables.Count, ["tables"] = tables }.ToString();
+                var reviewItems = new JArray();
+                var distribution = new SortedDictionary<string, int>(StringComparer.Ordinal);
+                int columnCount = 0;
+                foreach (JObject table in tables)
+                {
+                    if ((bool)table["requiresStorageQueryReview"])
+                        reviewItems.Add(new JObject { ["schema"] = table["schema"], ["table"] = table["table"], ["reason"] = "Storage query requires review" });
+                    foreach (JObject column in (JArray)table["columns"])
+                    {
+                        columnCount++;
+                        var type = (string)column["candidatePostgreSqlType"] ?? "(unsupported)";
+                        int count;
+                        distribution.TryGetValue(type, out count);
+                        distribution[type] = count + 1;
+                        if (((JArray)column["reviewReasons"]).Count > 0)
+                            reviewItems.Add(new JObject
+                            {
+                                ["schema"] = table["schema"],
+                                ["table"] = table["table"],
+                                ["column"] = column["name"],
+                                ["reasons"] = column["reviewReasons"],
+                                ["status"] = "PendingReview"
+                            });
+                    }
+                }
+                return new JObject
+                {
+                    ["formatVersion"] = 1,
+                    ["tableCount"] = tables.Count,
+                    ["columnCount"] = columnCount,
+                    ["candidateTypeDistribution"] = JObject.FromObject(distribution),
+                    ["reviewItemCount"] = reviewItems.Count,
+                    ["reviewItems"] = reviewItems,
+                    ["baselineCertified"] = false,
+                    ["tables"] = tables
+                }.ToString();
             }
         }
 
