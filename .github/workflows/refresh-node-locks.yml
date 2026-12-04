@@ -1,0 +1,100 @@
+name: Refresh Node dependency locks
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths: ['.github/workflows/refresh-node-locks.yml', '**/package.json', '**/package-lock.json', 'package.json', 'package-lock.json']
+concurrency:
+  group: refresh-node-locks-${{ github.ref }}
+  cancel-in-progress: false
+permissions:
+  contents: read
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/feature/postgresql-support'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Resolve compatible security updates
+        run: |
+          npm install --global npm@11
+          set -euo pipefail
+          while IFS= read -r -d '' lock; do
+            (
+              cd "$(dirname "$lock")"
+              npm install --package-lock-only --ignore-scripts --no-audit
+              npm update --package-lock-only --ignore-scripts --no-audit
+              npm audit fix --package-lock-only --ignore-scripts || true
+              npm ci --ignore-scripts --no-audit
+              npm audit --json > node-audit.json || true
+            )
+          done < <(git ls-files -z '*package-lock.json')
+      - name: Build and test frontend projects
+        shell: bash
+        run: |
+          set -euo pipefail
+          for dir in Rock.JavaScript.Obsidian Rock.Frontend.Styles Rock.JavaScript.EditorJs Rock.JavaScript.Obsidian.Blocks Rock.JavaScript.Obsidian.Reporting Rock.JavaScript; do
+            (
+              cd "$dir"
+              echo "Building $dir"
+              npm ci --no-audit
+              npm run build
+              case "$dir" in
+                Rock.JavaScript.Obsidian|Rock.JavaScript.Obsidian.Blocks)
+                  npm test -- --runInBand
+                  ;;
+              esac
+            )
+          done
+      - name: Verify security audit
+        if: always()
+        run: |
+          status=0
+          while IFS= read -r -d '' lock; do
+            echo "Auditing $lock"
+            (cd "$(dirname "$lock")" && npm audit --package-lock-only --audit-level=low) || status=1
+          done < <(git ls-files -z '*package-lock.json')
+          exit "$status"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: node-audit-reports
+          path: |
+            **/node-audit.json
+            node-audit.json
+            !**/node_modules/**
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-node-lockfiles
+          path: |
+            **/package-lock.json
+            package-lock.json
+            !**/node_modules/**
+          if-no-files-found: error
+  publish:
+    needs: validate
+    if: github.ref == 'refs/heads/feature/postgresql-support'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-node-lockfiles
+      - name: Publish validated lockfiles
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          while IFS= read -r -d '' lock; do
+            git add -- "$lock"
+          done < <(git ls-files -z '*package-lock.json')
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh validated npm lockfiles"
+            git push origin HEAD:feature/postgresql-support
+          fi
