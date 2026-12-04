@@ -22,15 +22,16 @@ jobs:
       - name: Resolve compatible security updates
         run: |
           npm install --global npm@11
-          for dir in . Rock.JavaScript.Obsidian; do
+          set -euo pipefail
+          while IFS= read -r -d '' lock; do
             (
-              cd "$dir"
+              cd "$(dirname "$lock")"
               npm update --package-lock-only --ignore-scripts --no-audit
               npm audit fix --package-lock-only --ignore-scripts || true
               npm ci --ignore-scripts --no-audit
               npm audit --json > node-audit.json || true
             )
-          done
+          done < <(git ls-files -z '*package-lock.json')
       - name: Build and test Obsidian
         working-directory: Rock.JavaScript.Obsidian
         run: |
@@ -41,22 +42,26 @@ jobs:
         if: always()
         run: |
           status=0
-          npm audit --audit-level=low || status=1
-          (cd Rock.JavaScript.Obsidian && npm audit --audit-level=low) || status=1
+          while IFS= read -r -d '' lock; do
+            echo "Auditing $lock"
+            (cd "$(dirname "$lock")" && npm audit --package-lock-only --audit-level=low) || status=1
+          done < <(git ls-files -z '*package-lock.json')
           exit "$status"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: node-audit-reports
           path: |
+            **/node-audit.json
             node-audit.json
-            Rock.JavaScript.Obsidian/node-audit.json
+            !**/node_modules/**
       - uses: actions/upload-artifact@v4
         with:
           name: validated-node-lockfiles
           path: |
+            **/package-lock.json
             package-lock.json
-            Rock.JavaScript.Obsidian/package-lock.json
+            !**/node_modules/**
           if-no-files-found: error
   publish:
     needs: validate
@@ -73,7 +78,9 @@ jobs:
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add package-lock.json Rock.JavaScript.Obsidian/package-lock.json
+          while IFS= read -r -d '' lock; do
+            git add -- "$lock"
+          done < <(git ls-files -z '*package-lock.json')
           if ! git diff --cached --quiet; then
             git commit -m "Refresh validated npm lockfiles"
             git push origin HEAD:feature/postgresql-support
