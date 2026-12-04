@@ -10,7 +10,8 @@
     "clean": "rimraf dist"
   },
   "overrides": {
-    "sass": "1.77.6"
+    "sass": "1.77.6",
+    "cross-spawn@7": "^7.0.7"
   },
   "dependencies": {
     "@sparkdevnetwork/obsidian-build-tools": "^1.0.13"
