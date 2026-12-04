@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [feature/postgresql-support]
-    paths: ['.github/workflows/refresh-node-locks.yml']
+    paths: ['.github/workflows/refresh-node-locks.yml', '**/package.json', '**/package-lock.json', 'package.json', 'package-lock.json']
 concurrency:
   group: refresh-node-locks-${{ github.ref }}
   cancel-in-progress: false
@@ -26,6 +26,7 @@ jobs:
           while IFS= read -r -d '' lock; do
             (
               cd "$(dirname "$lock")"
+              npm install --package-lock-only --ignore-scripts --no-audit
               npm update --package-lock-only --ignore-scripts --no-audit
               npm audit fix --package-lock-only --ignore-scripts || true
               npm ci --ignore-scripts --no-audit
