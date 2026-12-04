@@ -145,5 +145,44 @@ namespace Rock.PostgreSql.Compatibility
             }
         }
 
+        [TestMethod]
+        public void LockRejectsInvalidTimeoutAndClosedConnection()
+        {
+            using var connection = Open();
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+                PostgreSqlMigrationLock.Acquire(connection, TimeSpan.FromMilliseconds(-1)));
+            Assert.ThrowsException<ArgumentOutOfRangeException>(() =>
+                PostgreSqlMigrationLock.Acquire(connection, TimeSpan.FromDays(2)));
+            connection.Close();
+            Assert.ThrowsException<InvalidOperationException>(() =>
+                PostgreSqlMigrationLock.Acquire(connection, TimeSpan.Zero));
+        }
+
+        [TestMethod]
+        public void LockIsReleasedAfterException()
+        {
+            using var first = Open();
+            using var second = Open();
+            Assert.ThrowsException<InvalidOperationException>(() =>
+            {
+                using var held = PostgreSqlMigrationLock.Acquire(first, TimeSpan.FromSeconds(5));
+                throw new InvalidOperationException("Intentional failure");
+            });
+            using var recovered = PostgreSqlMigrationLock.Acquire(second, TimeSpan.FromSeconds(5));
+        }
+
+        [TestMethod]
+        public void DisposingLockTwiceDoesNotReleaseAnotherAcquisition()
+        {
+            using var first = Open();
+            using var second = Open();
+            var original = PostgreSqlMigrationLock.Acquire(first, TimeSpan.FromSeconds(5));
+            original.Dispose();
+            using var current = PostgreSqlMigrationLock.Acquire(first, TimeSpan.FromSeconds(5));
+            original.Dispose();
+            Assert.ThrowsException<TimeoutException>(() =>
+                PostgreSqlMigrationLock.Acquire(second, TimeSpan.Zero));
+        }
+
     }
 }
