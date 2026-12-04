@@ -104,5 +104,46 @@ namespace Rock.PostgreSql.Compatibility
             }
         }
 
+        [TestMethod]
+        public void SuccessfulMigrationIsRecordedAndNotRepeated()
+        {
+            using var connection = Open();
+            using var held = PostgreSqlMigrationLock.Acquire(connection, TimeSpan.FromSeconds(5));
+            var id = DateTime.UtcNow.Ticks;
+            var table = "rock_probe_" + Guid.NewGuid().ToString("N");
+            try
+            {
+                Assert.IsTrue(PostgreSqlMigrationExecutor.Apply(connection,id,"SuccessProbe","1.0","1.0",tx =>
+                {
+                    using var cmd = connection.CreateCommand();
+                    cmd.Transaction = (NpgsqlTransaction)tx;
+                    cmd.CommandText = "CREATE TABLE public." + table + " (id integer)";
+                    cmd.ExecuteNonQuery();
+                }));
+                Assert.IsFalse(PostgreSqlMigrationExecutor.Apply(connection,id,"SuccessProbe","1.0","1.0",
+                    tx => throw new InvalidOperationException("Already applied migration was repeated")));
+                using var check = connection.BeginTransaction();
+                Assert.IsTrue(PostgreSqlMigrationHistory.ReadAppliedIds(check).Contains(id));
+                using var verify = connection.CreateCommand();
+                verify.Transaction = check;
+                verify.CommandText = "SELECT to_regclass('public." + table + "') IS NOT NULL";
+                Assert.IsTrue((bool)verify.ExecuteScalar());
+                check.Commit();
+            }
+            finally
+            {
+                using var cleanup = connection.BeginTransaction();
+                PostgreSqlMigrationHistory.EnsureCreated(cleanup);
+                using var cmd = connection.CreateCommand();
+                cmd.Transaction = cleanup;
+                cmd.CommandText = "DROP TABLE IF EXISTS public." + table;
+                cmd.ExecuteNonQuery();
+                cmd.CommandText = "DELETE FROM public.rock_migration WHERE migration_id=@id";
+                cmd.Parameters.AddWithValue("id",id);
+                cmd.ExecuteNonQuery();
+                cleanup.Commit();
+            }
+        }
+
     }
 }
