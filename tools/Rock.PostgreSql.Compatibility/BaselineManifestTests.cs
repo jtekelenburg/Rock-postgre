@@ -19,6 +19,18 @@ namespace Rock.PostgreSql.Compatibility
         }
 
         [TestMethod]
+        public void ExportsDeterministicIdentityInventory()
+        {
+            var version = new Version(21,0,3);
+            var first = new PostgreSqlBaselineManifest(version, new[] { Table("z"), Table("a") });
+            var second = new PostgreSqlBaselineManifest(version, new[] { Table("a"), Table("z") });
+            Assert.AreEqual(first.ExportIdentityInventory(), second.ExportIdentityInventory());
+            var json = Newtonsoft.Json.Linq.JObject.Parse(first.ExportIdentityInventory());
+            Assert.AreEqual(1, (int)json["formatVersion"]);
+            Assert.AreEqual(6, json["items"].Count());
+        }
+
+        [TestMethod]
         public void RejectsEmptyAndDuplicateManifest()
         {
             var version = new Version(21,0,3);
