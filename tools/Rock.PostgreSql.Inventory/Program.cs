@@ -53,6 +53,7 @@ internal static class Program
         if ((args.Length < 2 || args.Length > 3) || args[0] == "--help")
         {
             Console.WriteLine("Usage: Rock.PostgreSql.Inventory <rock-version> <output-directory> [reviewed-expressions.json]");
+            Console.WriteLine("Usage: Rock.PostgreSql.Inventory --inspect-model <output-file>");
             Console.WriteLine("Use --diagnostics to check managed dependency loading without a database connection.");
             Console.WriteLine("Set ROCK_SQLSERVER_INVENTORY_CONNECTION to a restricted SQL Server connection string.");
             return args.Length == 1 && args[0] == "--help" ? 0 : 2;
@@ -67,6 +68,14 @@ internal static class Program
 
         try
         {
+            if (args[0] == "--inspect-model")
+            {
+                if (args.Length != 2) return 2;
+                var json = PostgreSqlRockContextInventory.InspectStorageModel(connection);
+                File.WriteAllText(Path.GetFullPath(args[1]), json, new System.Text.UTF8Encoding(false));
+                Console.WriteLine("Raw EF storage model exported.");
+                return 0;
+            }
             PostgreSqlRockContextInventory.ExportFromSqlServer(connection, args[0], args[1], args.Length == 3 ? args[2] : null);
             Console.WriteLine("EF metadata inventory exported. Baseline certification is not implied.");
             return 0;
