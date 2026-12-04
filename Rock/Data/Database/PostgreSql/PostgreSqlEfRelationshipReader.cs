@@ -8,9 +8,10 @@ namespace Rock.Data.Database.PostgreSql
 {
     internal sealed class PostgreSqlEfRelationshipReader
     {
-        internal PostgreSqlBaselineManifest ReadManifest(System.Data.Entity.DbContext context, Version version)
+        internal PostgreSqlBaselineManifest ReadManifest(System.Data.Entity.DbContext context, Version version,
+            Func<string,string,string,Tuple<string,string>> reviewedExpressions = null)
         {
-            var manifest = new PostgreSqlBaselineManifest(version, new PostgreSqlEfStorageMetadataReader().Read(context));
+            var manifest = new PostgreSqlBaselineManifest(version, new PostgreSqlEfStorageMetadataReader().Read(context, reviewedExpressions));
             VisitForeignKeys(context, (schema, table, name, columns, targetSchema, targetTable, targetColumns, action) =>
                 manifest.RequireForeignKey(schema, table, columns, targetSchema, targetTable, targetColumns, action));
             ReadIndexes(context, manifest);
