@@ -1,13 +1,39 @@
 using System;
+using System.Reflection;
+using System.IO;
 using Rock.Data.Database.PostgreSql;
 
 internal static class Program
 {
+    private static int Diagnostics()
+    {
+        Console.WriteLine("CLR: " + Environment.Version);
+        Console.WriteLine("64-bit process: " + Environment.Is64BitProcess);
+        var failed = false;
+        foreach (var name in new[] { "Rock", "EntityFramework", "EntityFramework.SqlServer", "Newtonsoft.Json" })
+        {
+            try
+            {
+                var assembly = Assembly.Load(name);
+                Console.WriteLine("Loaded: " + assembly.FullName);
+            }
+            catch (Exception ex)
+            {
+                Console.Error.WriteLine("Dependency failed: " + name + " (" + ex.GetType().Name + ")");
+                failed = true;
+            }
+        }
+        return failed ? 1 : 0;
+    }
+
     private static int Main(string[] args)
     {
+        if (args.Length == 1 && args[0] == "--diagnostics")
+            return Diagnostics();
         if ((args.Length < 2 || args.Length > 3) || args[0] == "--help")
         {
             Console.WriteLine("Usage: Rock.PostgreSql.Inventory <rock-version> <output-directory> [reviewed-expressions.json]");
+            Console.WriteLine("Use --diagnostics to check managed dependency loading without a database connection.");
             Console.WriteLine("Set ROCK_SQLSERVER_INVENTORY_CONNECTION to a restricted SQL Server connection string.");
             return args.Length == 1 && args[0] == "--help" ? 0 : 2;
         }
