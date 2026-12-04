@@ -23,6 +23,26 @@ internal static class Program
                 failed = true;
             }
         }
+        try
+        {
+            var factory = System.Data.Common.DbProviderFactories.GetFactory("System.Data.SqlClient");
+            using (var connection = factory.CreateConnection())
+            {
+                if (connection == null || connection.State != System.Data.ConnectionState.Closed)
+                    throw new InvalidOperationException("Expected a closed SQL Server connection.");
+                Console.WriteLine("SQL Server factory: " + factory.GetType().FullName);
+            }
+            var services = System.Data.Entity.DbConfiguration.DependencyResolver.GetService(
+                typeof(System.Data.Entity.Core.Common.DbProviderServices), "System.Data.SqlClient");
+            if (services == null)
+                throw new InvalidOperationException("EF6 SQL Server provider services are missing.");
+            Console.WriteLine("EF6 provider: " + services.GetType().FullName);
+        }
+        catch (Exception ex)
+        {
+            Console.Error.WriteLine("Provider initialization failed: " + ex.GetType().FullName);
+            failed = true;
+        }
         return failed ? 1 : 0;
     }
 
