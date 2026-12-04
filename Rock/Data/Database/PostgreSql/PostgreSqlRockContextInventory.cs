@@ -44,10 +44,19 @@ namespace Rock.Data.Database.PostgreSql
                     var columns = new JArray();
                     foreach (var property in set.ElementType.Properties)
                     {
+                        var primitive = property.TypeUsage.EdmType as System.Data.Entity.Core.Metadata.Edm.PrimitiveType;
+                        string candidate = null;
+                        if (primitive != null)
+                        {
+                            try { candidate = PostgreSqlSchemaTypeMapper.Map(primitive.ClrEquivalentType); }
+                            catch (NotSupportedException) { }
+                        }
                         columns.Add(new JObject
                         {
                             ["name"] = property.Name,
                             ["storeType"] = property.TypeUsage.EdmType.Name,
+                            ["candidatePostgreSqlType"] = candidate,
+                            ["requiresTypeReview"] = candidate == null || property.TypeUsage.EdmType.Name.Equals("timestamp", StringComparison.OrdinalIgnoreCase) || property.TypeUsage.EdmType.Name.Equals("rowversion", StringComparison.OrdinalIgnoreCase),
                             ["storeGeneratedPattern"] = property.StoreGeneratedPattern.ToString(),
                             ["requiresComputedReview"] = property.StoreGeneratedPattern ==
                                 System.Data.Entity.Core.Metadata.Edm.StoreGeneratedPattern.Computed
