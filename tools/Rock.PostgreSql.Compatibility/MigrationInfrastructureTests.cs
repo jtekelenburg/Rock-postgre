@@ -67,5 +67,42 @@ namespace Rock.PostgreSql.Compatibility
             verify.CommandText = "SELECT to_regclass('public." + table + "') IS NULL";
             Assert.IsTrue((bool)verify.ExecuteScalar());
         }
+        [TestMethod]
+        public void SuccessfulMigrationIsRecordedAndNotRepeated()
+        {
+            using var connection = Open();
+            using var held = PostgreSqlMigrationLock.Acquire(connection, TimeSpan.FromSeconds(5));
+            var id = DateTime.UtcNow.Ticks;
+            var table = "rock_probe_" + Guid.NewGuid().ToString("N");
+            try
+            {
+                Assert.IsTrue(PostgreSqlMigrationExecutor.Apply(connection,id,"SuccessProbe","1.0","1.0",tx =>
+                {
+                    using var cmd = connection.CreateCommand();
+                    cmd.Transaction = (NpgsqlTransaction)tx;
+                    cmd.CommandText = "CREATE TABLE public." + table + " (id integer)";
+                    cmd.ExecuteNonQuery();
+                }));
+                Assert.IsFalse(PostgreSqlMigrationExecutor.Apply(connection,id,"SuccessProbe","1.0","1.0",tx =>
+                    Assert.Fail("Already applied migration must not execute again.")));
+                using var check = connection.BeginTransaction();
+                Assert.IsTrue(PostgreSqlMigrationHistory.ReadAppliedIds(check).Contains(id));
+                using var verify = connection.CreateCommand();
+                verify.Transaction = check;
+                verify.CommandText = "SELECT to_regclass('public." + table + "') IS NOT NULL";
+                Assert.IsTrue((bool)verify.ExecuteScalar());
+                check.Commit();
+            }
+            finally
+            {
+                using var cleanup = connection.CreateCommand();
+                cleanup.CommandText = "DROP TABLE IF EXISTS public." + table;
+                cleanup.ExecuteNonQuery();
+                cleanup.CommandText = "DELETE FROM public.rock_migration WHERE migration_id=@id";
+                cleanup.Parameters.AddWithValue("id",id);
+                cleanup.ExecuteNonQuery();
+            }
+        }
+
     }
 }
