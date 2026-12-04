@@ -1,0 +1,25 @@
+name: PostgreSQL inventory CLI build
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths:
+      - 'tools/Rock.PostgreSql.Inventory/**'
+      - 'Rock/Data/Database/**'
+      - 'Rock/Rock.csproj'
+      - '.github/workflows/postgresql-inventory-cli.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - run: dotnet build tools/Rock.PostgreSql.Inventory/Rock.PostgreSql.Inventory.csproj -c Release
+      - shell: pwsh
+        run: |
+          & ./tools/Rock.PostgreSql.Inventory/bin/Release/net48/Rock.PostgreSql.Inventory.exe --help
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
