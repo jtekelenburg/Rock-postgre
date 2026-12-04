@@ -96,44 +96,51 @@ namespace Rock.Data.Database.PostgreSql
                         ["columns"] = columns
                     });
                 }
-                if (tables.Count == 0) throw new InvalidOperationException("No mapped storage tables found.");
-                var reviewItems = new JArray();
-                var distribution = new SortedDictionary<string, int>(StringComparer.Ordinal);
-                int columnCount = 0;
-                foreach (JObject table in tables)
-                {
-                    if ((bool)table["requiresStorageQueryReview"])
-                        reviewItems.Add(new JObject { ["schema"] = table["schema"], ["table"] = table["table"], ["reason"] = "Storage query requires review" });
-                    foreach (JObject column in (JArray)table["columns"])
-                    {
-                        columnCount++;
-                        var type = (string)column["candidatePostgreSqlType"] ?? "(unsupported)";
-                        int count;
-                        distribution.TryGetValue(type, out count);
-                        distribution[type] = count + 1;
-                        if (((JArray)column["reviewReasons"]).Count > 0)
-                            reviewItems.Add(new JObject
-                            {
-                                ["schema"] = table["schema"],
-                                ["table"] = table["table"],
-                                ["column"] = column["name"],
-                                ["reasons"] = column["reviewReasons"],
-                                ["status"] = "PendingReview"
-                            });
-                    }
-                }
-                return new JObject
-                {
-                    ["formatVersion"] = 1,
-                    ["tableCount"] = tables.Count,
-                    ["columnCount"] = columnCount,
-                    ["candidateTypeDistribution"] = JObject.FromObject(distribution),
-                    ["reviewItemCount"] = reviewItems.Count,
-                    ["reviewItems"] = reviewItems,
-                    ["baselineCertified"] = false,
-                    ["tables"] = tables
-                }.ToString();
+                return BuildReviewReport(tables).ToString();
             }
+        }
+
+        internal static JObject BuildReviewReport(JArray tables)
+        {
+            if (tables == null) throw new ArgumentNullException(nameof(tables));
+            if (tables.Count == 0) throw new InvalidOperationException("No mapped storage tables found.");
+            var reviewItems = new JArray();
+            var distribution = new SortedDictionary<string, int>(StringComparer.Ordinal);
+            int columnCount = 0;
+            foreach (JObject table in tables)
+            {
+                if ((bool)table["requiresStorageQueryReview"])
+                    reviewItems.Add(new JObject { ["schema"] = table["schema"], ["table"] = table["table"], ["reason"] = "Storage query requires review", ["status"] = "PendingReview" });
+                foreach (JObject column in (JArray)table["columns"])
+                {
+                    columnCount++;
+                    var type = (string)column["candidatePostgreSqlType"] ?? "(unsupported)";
+                    int count;
+                    distribution.TryGetValue(type, out count);
+                    distribution[type] = count + 1;
+                    if (((JArray)column["reviewReasons"]).Count > 0)
+                        reviewItems.Add(new JObject
+                        {
+                            ["schema"] = table["schema"],
+                            ["table"] = table["table"],
+                            ["column"] = column["name"],
+                            ["reasons"] = column["reviewReasons"],
+                            ["status"] = "PendingReview"
+                        });
+                }
+            }
+            return new JObject
+            {
+                ["formatVersion"] = 1,
+                ["tableCount"] = tables.Count,
+                ["columnCount"] = columnCount,
+                ["candidateTypeDistribution"] = JObject.FromObject(distribution),
+                ["reviewItemCount"] = reviewItems.Count,
+                ["reviewItems"] = reviewItems,
+                ["baselineCertified"] = false,
+                ["tables"] = tables
+            };
+
         }
 
         private static int? ReadFacet(System.Data.Entity.Core.Metadata.Edm.EdmProperty property, string name)
