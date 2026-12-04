@@ -31,6 +31,28 @@ namespace Rock.PostgreSql.Compatibility
         }
 
         [TestMethod]
+        public void StructuralInventoryPreservesConstraintSemantics()
+        {
+            var manifest = new PostgreSqlBaselineManifest(new Version(21,0,3), new[] { Table("dbo") });
+            var keys = new[] { "code", "id" };
+            manifest.RequireIndex("dbo", "probe", keys, false);
+            manifest.RequireUnique("dbo", "probe", new[] { "code" });
+            manifest.RequireForeignKey("dbo", "probe", new[] { "code" }, "dbo", "probe",
+                new[] { "id" }, PostgreSqlDeleteAction.Cascade);
+            keys[0] = "mutated";
+            var json = Newtonsoft.Json.Linq.JObject.Parse(manifest.ExportStructuralInventory());
+            var constraints = json["constraints"];
+            Assert.AreEqual(3, constraints.Count());
+            var index = constraints.Single(c => (string)c["kind"] == "index");
+            CollectionAssert.AreEqual(new[] { "code", "id" }, index["columns"].Values<string>().ToArray());
+            Assert.IsFalse((bool)index["unique"]);
+            var fk = constraints.Single(c => (string)c["kind"] == "foreignKey");
+            Assert.AreEqual("Cascade", (string)fk["deleteAction"]);
+            Assert.AreEqual("id", (string)fk["targetColumns"][0]);
+            Assert.AreEqual("id", (string)json["tables"][0]["primaryKey"][0]);
+        }
+
+        [TestMethod]
         public void RejectsEmptyAndDuplicateManifest()
         {
             var version = new Version(21,0,3);
