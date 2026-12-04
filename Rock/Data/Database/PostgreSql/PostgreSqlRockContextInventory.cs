@@ -7,8 +7,21 @@ namespace Rock.Data.Database.PostgreSql
 {
     // Caller owns the initialized context and reviewed expression registry.
     // This is an explicit administrative operation, never a startup migration.
-    internal static class PostgreSqlRockContextInventory
+    public static class PostgreSqlRockContextInventory
     {
+        // Invoke only in a dedicated administrative process, before any RockContext is initialized.
+        public static void ExportFromSqlServer(string connectionString, string rockVersion, string outputDirectory)
+        {
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new ArgumentException("SQL Server connection string is required.", nameof(connectionString));
+            var version = Version.Parse(rockVersion);
+            System.Data.Entity.Database.SetInitializer<RockContext>(null);
+            using (var context = new RockContext(connectionString))
+            {
+                Export(context, version, outputDirectory);
+            }
+        }
+
         internal static void Export(RockContext context, Version version, string outputDirectory,
             Func<string,string,string,Tuple<string,string>> reviewedExpressions = null)
         {
