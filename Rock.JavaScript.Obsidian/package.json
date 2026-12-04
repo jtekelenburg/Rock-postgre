@@ -89,7 +89,7 @@
     "html2canvas": "^1.4.1",
     "html5-qrcode": "^2.3.8",
     "konva": "^9.3.22",
-    "liquidjs": "^10.24.0",
+    "liquidjs": "^10.27.2",
     "luxon": "^3.7.2",
     "marked": "^16.4.2",
     "mitt": "^3.0.1",
@@ -102,6 +102,9 @@
   "overrides": {
     "exceljs": {
       "uuid": "11.1.1"
-    }
+    },
+    "cross-spawn@7": "^7.0.7",
+    "form-data@4": "^4.0.6",
+    "handlebars@4": "^4.7.10"
   }
 }
