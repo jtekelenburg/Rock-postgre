@@ -45,18 +45,33 @@ namespace Rock.Data.Database.PostgreSql
                     foreach (var property in set.ElementType.Properties)
                     {
                         var primitive = property.TypeUsage.EdmType as System.Data.Entity.Core.Metadata.Edm.PrimitiveType;
+                        var length = ReadFacet(property, "MaxLength");
+                        var precision = ReadFacet(property, "Precision");
+                        var scale = ReadFacet(property, "Scale");
+                        var storeType = property.TypeUsage.EdmType.Name;
+                        var semanticReview = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+                        {
+                            "timestamp", "rowversion", "geography", "geometry", "xml",
+                            "sql_variant", "hierarchyid", "money", "smallmoney",
+                            "char", "nchar", "binary", "tinyint", "datetime", "smalldatetime"
+                        }.Contains(storeType);
                         string candidate = null;
                         if (primitive != null)
                         {
-                            try { candidate = PostgreSqlSchemaTypeMapper.Map(primitive.ClrEquivalentType); }
+                            try { candidate = PostgreSqlSchemaTypeMapper.Map(primitive.ClrEquivalentType, length, precision, scale); }
                             catch (NotSupportedException) { }
+                            catch (ArgumentException) { }
                         }
                         columns.Add(new JObject
                         {
                             ["name"] = property.Name,
-                            ["storeType"] = property.TypeUsage.EdmType.Name,
+                            ["storeType"] = storeType,
+                            ["maxLength"] = length,
+                            ["precision"] = precision,
+                            ["scale"] = scale,
+                            ["nullable"] = property.Nullable,
                             ["candidatePostgreSqlType"] = candidate,
-                            ["requiresTypeReview"] = candidate == null || property.TypeUsage.EdmType.Name.Equals("timestamp", StringComparison.OrdinalIgnoreCase) || property.TypeUsage.EdmType.Name.Equals("rowversion", StringComparison.OrdinalIgnoreCase),
+                            ["requiresTypeReview"] = candidate == null || semanticReview,
                             ["storeGeneratedPattern"] = property.StoreGeneratedPattern.ToString(),
                             ["requiresComputedReview"] = property.StoreGeneratedPattern ==
                                 System.Data.Entity.Core.Metadata.Edm.StoreGeneratedPattern.Computed
@@ -73,6 +88,14 @@ namespace Rock.Data.Database.PostgreSql
                 if (tables.Count == 0) throw new InvalidOperationException("No mapped storage tables found.");
                 return new JObject { ["formatVersion"] = 1, ["tableCount"] = tables.Count, ["tables"] = tables }.ToString();
             }
+        }
+
+        private static int? ReadFacet(System.Data.Entity.Core.Metadata.Edm.EdmProperty property, string name)
+        {
+            foreach (var facet in property.TypeUsage.Facets)
+                if (facet.Name == name && facet.Value != null && !facet.IsUnbounded)
+                    return Convert.ToInt32(facet.Value, System.Globalization.CultureInfo.InvariantCulture);
+            return null;
         }
 
         internal static ReviewedExpressionRegistry LoadReviewedExpressions(string path, Version version)
