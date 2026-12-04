@@ -5,9 +5,9 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
-        if (args.Length != 2 || args[0] == "--help")
+        if ((args.Length < 2 || args.Length > 3) || args[0] == "--help")
         {
-            Console.WriteLine("Usage: Rock.PostgreSql.Inventory <rock-version> <output-directory>");
+            Console.WriteLine("Usage: Rock.PostgreSql.Inventory <rock-version> <output-directory> [reviewed-expressions.json]");
             Console.WriteLine("Set ROCK_SQLSERVER_INVENTORY_CONNECTION to a restricted SQL Server connection string.");
             return args.Length == 1 && args[0] == "--help" ? 0 : 2;
         }
@@ -21,7 +21,7 @@ internal static class Program
 
         try
         {
-            PostgreSqlRockContextInventory.ExportFromSqlServer(connection, args[0], args[1]);
+            PostgreSqlRockContextInventory.ExportFromSqlServer(connection, args[0], args[1], args.Length == 3 ? args[2] : null);
             Console.WriteLine("EF metadata inventory exported. Baseline certification is not implied.");
             return 0;
         }
