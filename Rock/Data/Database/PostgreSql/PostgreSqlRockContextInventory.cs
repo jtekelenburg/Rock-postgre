@@ -1,6 +1,5 @@
 using System;
 using System.IO;
-using System.Linq;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
 using System.Text;
@@ -18,15 +17,15 @@ namespace Rock.Data.Database.PostgreSql
             if (string.IsNullOrWhiteSpace(connectionString))
                 throw new ArgumentException("SQL Server connection string is required.", nameof(connectionString));
             var version = Version.Parse(rockVersion);
-            var resolver = reviewedExpressionPath == null ? null : LoadReviewedExpressions(reviewedExpressionPath, version);
+            var registry = reviewedExpressionPath == null ? null : LoadReviewedExpressions(reviewedExpressionPath, version);
             System.Data.Entity.Database.SetInitializer<RockContext>(null);
             using (var context = new RockContext(connectionString))
             {
-                Export(context, version, outputDirectory, resolver);
+                Export(context, version, outputDirectory, registry == null ? (Func<string,string,string,Tuple<string,string>>)null : registry.Resolve, registry == null ? (Action)null : registry.EnsureConsumed);
             }
         }
 
-        internal static Func<string,string,string,Tuple<string,string>> LoadReviewedExpressions(string path, Version version)
+        internal static ReviewedExpressionRegistry LoadReviewedExpressions(string path, Version version)
         {
             var root = JObject.Parse(File.ReadAllText(path), new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
             if ((int?)root["formatVersion"] != 1 || (string)root["rockVersion"] != version.ToString() || !(root["entries"] is JArray entries))
@@ -42,11 +41,36 @@ namespace Rock.Data.Database.PostgreSql
                     Tuple.Create((string)entry["schema"], (string)entry["table"], (string)entry["column"]),
                     Tuple.Create((string)entry["defaultExpression"], (string)entry["generatedExpression"])));
             }
-            return PostgreSqlEfStorageMetadataReader.CreateExpressionResolver(reviewed);
+            return new ReviewedExpressionRegistry(reviewed);
+        }
+
+        internal sealed class ReviewedExpressionRegistry
+        {
+            private readonly Func<string,string,string,Tuple<string,string>> resolver;
+            private readonly HashSet<Tuple<string,string,string>> remaining;
+
+            internal ReviewedExpressionRegistry(List<KeyValuePair<Tuple<string,string,string>,Tuple<string,string>>> entries)
+            {
+                resolver = PostgreSqlEfStorageMetadataReader.CreateExpressionResolver(entries);
+                remaining = new HashSet<Tuple<string,string,string>>(entries.ConvertAll(e => e.Key));
+            }
+
+            internal Tuple<string,string> Resolve(string schema, string table, string column)
+            {
+                var result = resolver(schema, table, column);
+                if (result != null) remaining.Remove(Tuple.Create(schema, table, column));
+                return result;
+            }
+
+            internal void EnsureConsumed()
+            {
+                if (remaining.Count != 0)
+                    throw new InvalidDataException("Unmatched reviewed expression entries: " + remaining.Count);
+            }
         }
 
         internal static void Export(RockContext context, Version version, string outputDirectory,
-            Func<string,string,string,Tuple<string,string>> reviewedExpressions = null)
+            Func<string,string,string,Tuple<string,string>> reviewedExpressions = null, Action validateRegistry = null)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
             if (version == null) throw new ArgumentNullException(nameof(version));
@@ -54,6 +78,7 @@ namespace Rock.Data.Database.PostgreSql
                 throw new ArgumentException("Output directory is required.", nameof(outputDirectory));
 
             var manifest = new PostgreSqlEfRelationshipReader().ReadManifest(context, version, reviewedExpressions);
+            validateRegistry?.Invoke();
             var identities = manifest.ExportIdentityInventory();
             var structure = manifest.ExportStructuralInventory();
             var directory = Path.GetFullPath(outputDirectory);
