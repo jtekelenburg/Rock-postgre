@@ -53,6 +53,37 @@ namespace Rock.Data.Database.PostgreSql
             checks.Add(check);
         }
 
+        internal string ExportStructuralInventory()
+        {
+            var tables = Tables.OrderBy(t => t.Schema, StringComparer.Ordinal)
+                .ThenBy(t => t.Name, StringComparer.Ordinal)
+                .Select(t => new
+                {
+                    schema = t.Schema,
+                    name = t.Name,
+                    primaryKey = t.PrimaryKey.ToArray(),
+                    columns = t.Columns.OrderBy(c => c.Name, StringComparer.Ordinal).Select(c => new
+                    {
+                        name = c.Name,
+                        clrType = c.ClrType.FullName,
+                        maxLength = c.MaxLength,
+                        precision = c.Precision,
+                        scale = c.Scale,
+                        nullable = c.Nullable,
+                        identity = c.Identity,
+                        defaultExpression = c.DefaultExpression,
+                        generatedExpression = c.GeneratedExpression
+                    }).ToArray()
+                }).ToArray();
+            return Newtonsoft.Json.JsonConvert.SerializeObject(new
+            {
+                formatVersion = 1,
+                rockVersion = Version.ToString(),
+                scope = "TablesColumnsPrimaryKeys",
+                tables
+            }, Newtonsoft.Json.Formatting.Indented);
+        }
+
         internal string ExportIdentityInventory()
         {
             var items = new List<object>();
