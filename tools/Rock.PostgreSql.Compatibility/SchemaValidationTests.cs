@@ -62,5 +62,37 @@ namespace Rock.PostgreSql.Compatibility
             Assert.IsFalse(validator.HasIndex(tx,schema,"child",columns,false));
             tx.Rollback();
         }
+        [TestMethod]
+        public void DetectsDefaultAndSequenceDrift()
+        {
+            using var connection = new NpgsqlConnection(Environment.GetEnvironmentVariable("ROCK_POSTGRES_TEST_CONNECTION"));
+            connection.Open();
+            using var tx = connection.BeginTransaction();
+            var schema = "rock_identity_" + Guid.NewGuid().ToString("N");
+            using var cmd = connection.CreateCommand();
+            cmd.Transaction = tx;
+            void Execute(string sql) { cmd.CommandText = sql; cmd.ExecuteNonQuery(); }
+            Execute("CREATE SCHEMA " + schema);
+            var table = new PostgreSqlTableDefinition { Schema = schema, Name = "probe" };
+            table.Columns.Add(new PostgreSqlColumnDefinition { Name = "id", ClrType = typeof(int), Identity = true });
+            table.Columns.Add(new PostgreSqlColumnDefinition { Name = "amount", ClrType = typeof(int), DefaultExpression = "7" });
+            table.PrimaryKey.Add("id");
+            Execute(new PostgreSqlSchemaGenerator().CreateTable(table));
+            var validator = new PostgreSqlSchemaValidator();
+            var sequence = new PostgreSqlIdentitySequence();
+            Assert.AreEqual(0,validator.Validate(tx,new[] { table }).Count);
+            Assert.IsTrue(sequence.IsAheadOfData(tx,schema,"probe","id"));
+            Execute("INSERT INTO " + schema + ".probe (id) VALUES (100)");
+            Assert.IsFalse(sequence.IsAheadOfData(tx,schema,"probe","id"));
+            Execute(sequence.Synchronize(schema,"probe","id"));
+            Assert.IsTrue(sequence.IsAheadOfData(tx,schema,"probe","id"));
+            Execute("ALTER TABLE " + schema + ".probe ALTER COLUMN amount SET DEFAULT 8");
+            Assert.IsTrue(System.Linq.Enumerable.Any(validator.Validate(tx,new[] { table }), x => x.Contains("default/generated expression mismatch")));
+            Execute("ALTER TABLE " + schema + ".probe ALTER COLUMN id SET INCREMENT BY 2");
+            Assert.IsTrue(System.Linq.Enumerable.Any(validator.Validate(tx,new[] { table }), x => x.Contains("identity sequence configuration mismatch")));
+            Assert.ThrowsException<NotSupportedException>(() => sequence.IsAheadOfData(tx,schema,"probe","id"));
+            tx.Rollback();
+        }
+
     }
 }
