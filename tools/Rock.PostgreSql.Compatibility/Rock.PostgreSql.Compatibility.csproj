@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
+    <LangVersion>12.0</LangVersion>
     <IsTestProject>true</IsTestProject>
     <AutoGenerateBindingRedirects>true</AutoGenerateBindingRedirects>
     <GenerateBindingRedirectsOutputType>true</GenerateBindingRedirectsOutputType>
@@ -30,5 +31,12 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlMigrationOperationValidator.cs" Link="Schema/PostgreSqlMigrationOperationValidator.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlMigrationHistory.cs" Link="Schema/PostgreSqlMigrationHistory.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlMigrationLock.cs" Link="Schema/PostgreSqlMigrationLock.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlMigrationExecutor.cs" Link="Schema/PostgreSqlMigrationExecutor.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSchemaValidator.cs" Link="Schema/PostgreSqlSchemaValidator.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlConstraintValidator.cs" Link="Schema/PostgreSqlConstraintValidator.cs" />
   </ItemGroup>
 </Project>
