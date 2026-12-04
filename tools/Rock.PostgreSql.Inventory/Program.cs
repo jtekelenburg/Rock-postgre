@@ -1,0 +1,35 @@
+using System;
+using Rock.Data.Database.PostgreSql;
+
+internal static class Program
+{
+    private static int Main(string[] args)
+    {
+        if (args.Length != 2 || args[0] == "--help")
+        {
+            Console.WriteLine("Usage: Rock.PostgreSql.Inventory <rock-version> <output-directory>");
+            Console.WriteLine("Set ROCK_SQLSERVER_INVENTORY_CONNECTION to a restricted SQL Server connection string.");
+            return args.Length == 1 && args[0] == "--help" ? 0 : 2;
+        }
+
+        var connection = Environment.GetEnvironmentVariable("ROCK_SQLSERVER_INVENTORY_CONNECTION");
+        if (string.IsNullOrWhiteSpace(connection))
+        {
+            Console.Error.WriteLine("Missing ROCK_SQLSERVER_INVENTORY_CONNECTION.");
+            return 2;
+        }
+
+        try
+        {
+            PostgreSqlRockContextInventory.ExportFromSqlServer(connection, args[0], args[1]);
+            Console.WriteLine("EF metadata inventory exported. Baseline certification is not implied.");
+            return 0;
+        }
+        catch (Exception ex)
+        {
+            // Do not log connection strings or potentially sensitive provider messages.
+            Console.Error.WriteLine("Inventory failed: " + ex.GetType().FullName);
+            return 1;
+        }
+    }
+}
