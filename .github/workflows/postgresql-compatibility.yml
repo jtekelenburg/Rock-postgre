@@ -70,7 +70,7 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Test native migration dispatch
-        run: dotnet test Rock.Tests/Rock.Tests.csproj --configuration Release --filter "FullyQualifiedName~ProviderDispatchTests|FullyQualifiedName~ReviewedExpressionRegistryTests" --logger trx
+        run: dotnet test Rock.Tests/Rock.Tests.csproj --configuration Release --filter "FullyQualifiedName~ProviderDispatchTests|FullyQualifiedName~ReviewedExpressionRegistryTests|FullyQualifiedName~ConversionReportTests" --logger trx
       - uses: actions/upload-artifact@v5
         if: always()
         with:
