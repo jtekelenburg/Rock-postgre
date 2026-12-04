@@ -99,7 +99,11 @@ namespace Rock.Rest.Swagger
 
                     // Run schema filters on inline schemas too, otherwise
                     // enum schemas never reach RockV2SchemaFilter.
+                    // Swashbuckle.Core 5.6 requires this opt-in for inline enum schemas.
+                    // Remove this compatibility call when upgrading to a version that always applies filters.
+#pragma warning disable CS0618
                     c.ApplyFiltersToAllSchemas();
+#pragma warning restore CS0618
 
                     // In contrast to WebApi, Swagger 2.0 does not include the query string component when mapping a URL
                     // to an action. As a result, Swashbuckle will raise an exception if it encounters multiple actions
