@@ -1,0 +1,23 @@
+name: PostgreSQL inventory regression tests
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths:
+      - 'tools/*Rock*Inventory*'
+      - 'tools/*Rock*ConversionReview*'
+      - '.github/workflows/postgresql-inventory-tests.yml'
+permissions:
+  contents: read
+jobs:
+  structural-reconciliation:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run structural reconciliation tests
+        shell: pwsh
+        run: ./tools/Test-RockStructuralInventory.ps1
