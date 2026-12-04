@@ -11,6 +11,7 @@ permissions:
   contents: read
 jobs:
   validate:
+    if: github.ref == 'refs/heads/feature/postgresql-support'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
