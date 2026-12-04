@@ -8,6 +8,26 @@ namespace Rock.Data.Database.PostgreSql
 {
     internal sealed class PostgreSqlEfStorageMetadataReader
     {
+        // Registry keys are exact schema/table/column identifiers. SQL is trusted, reviewed input.
+        internal static Func<string,string,string,Tuple<string,string>> CreateExpressionResolver(
+            IEnumerable<KeyValuePair<Tuple<string,string,string>,Tuple<string,string>>> entries)
+        {
+            if (entries == null) throw new ArgumentNullException(nameof(entries));
+            var registry = entries.ToDictionary(e => e.Key, e => e.Value);
+            foreach (var entry in registry)
+            {
+                if (entry.Key == null || string.IsNullOrWhiteSpace(entry.Key.Item1) ||
+                    string.IsNullOrWhiteSpace(entry.Key.Item2) || string.IsNullOrWhiteSpace(entry.Key.Item3) ||
+                    entry.Value == null || (entry.Value.Item1 == null && entry.Value.Item2 == null) ||
+                    (entry.Value.Item1 != null && entry.Value.Item2 != null) ||
+                    (entry.Value.Item1 != null && string.IsNullOrWhiteSpace(entry.Value.Item1)) ||
+                    (entry.Value.Item2 != null && string.IsNullOrWhiteSpace(entry.Value.Item2)))
+                    throw new ArgumentException("Invalid reviewed expression entry.", nameof(entries));
+            }
+            return (schema, table, column) => registry.TryGetValue(Tuple.Create(schema, table, column), out var value)
+                ? value : null;
+        }
+
         internal IReadOnlyList<PostgreSqlTableDefinition> Read(System.Data.Entity.DbContext context,
             Func<string,string,string,Tuple<string,string>> reviewedExpressions = null)
         {
