@@ -33,6 +33,9 @@ namespace Rock.Data.Database.PostgreSql
                     var expressions = reviewedExpressions?.Invoke(table.Schema, table.Name, property.Name);
                     var defaultExpression = expressions?.Item1;
                     var generatedExpression = expressions?.Item2;
+                    if ((defaultExpression != null && string.IsNullOrWhiteSpace(defaultExpression)) ||
+                        (generatedExpression != null && string.IsNullOrWhiteSpace(generatedExpression)))
+                        throw new InvalidOperationException("Blank reviewed expression: " + property.Name);
                     if (defaultExpression != null && generatedExpression != null)
                         throw new InvalidOperationException("Conflicting expressions: " + table.Name + "." + property.Name);
                     if (generated == StoreGeneratedPattern.Identity && expressions != null &&
