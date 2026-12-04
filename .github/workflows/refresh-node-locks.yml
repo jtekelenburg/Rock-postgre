@@ -23,34 +23,39 @@ jobs:
       - name: Resolve compatible security updates
         run: |
           npm install --global npm@11
-          set -euo pipefail
+          set -uo pipefail
+          status=0
           while IFS= read -r -d '' lock; do
             (
-              cd "$(dirname "$lock")"
-              npm install --package-lock-only --ignore-scripts --no-audit
-              npm update --package-lock-only --ignore-scripts --no-audit
+              cd "$(dirname "$lock")" || exit 1
+              npm install --package-lock-only --ignore-scripts --no-audit || exit 1
+              npm update --package-lock-only --ignore-scripts --no-audit || exit 1
               npm audit fix --package-lock-only --ignore-scripts || true
-              npm ci --ignore-scripts --no-audit
+              npm ci --ignore-scripts --no-audit || exit 1
               npm audit --json > node-audit.json || true
-            )
+            ) || { echo "::error::Resolution failed for $lock"; status=1; }
           done < <(git ls-files -z '*package-lock.json')
+          exit "$status"
       - name: Build and test frontend projects
+        if: always()
         shell: bash
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          status=0
           for dir in Rock.JavaScript.Obsidian Rock.Frontend.Styles Rock.JavaScript.EditorJs Rock.JavaScript.Obsidian.Blocks Rock.JavaScript.Obsidian.Reporting Rock.JavaScript; do
             (
-              cd "$dir"
+              cd "$dir" || exit 1
               echo "Building $dir"
-              npm ci --no-audit
-              npm run build
+              npm ci --no-audit || exit 1
+              npm run build || exit 1
               case "$dir" in
                 Rock.JavaScript.Obsidian|Rock.JavaScript.Obsidian.Blocks)
                   npm test -- --runInBand
                   ;;
               esac
-            )
+            ) || { echo "::error::Build or test failed for $dir"; status=1; }
           done
+          exit "$status"
       - name: Verify security audit
         if: always()
         run: |
@@ -69,8 +74,9 @@ jobs:
             node-audit.json
             !**/node_modules/**
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
-          name: validated-node-lockfiles
+          name: candidate-node-lockfiles
           path: |
             **/package-lock.json
             package-lock.json
@@ -86,9 +92,11 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: validated-node-lockfiles
+          name: candidate-node-lockfiles
       - name: Publish validated lockfiles
         run: |
+          git fetch origin feature/postgresql-support
+          test "$(git rev-parse FETCH_HEAD)" = "$GITHUB_SHA" || { echo "Branch advanced; refusing stale publication"; exit 1; }
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           while IFS= read -r -d '' lock; do
