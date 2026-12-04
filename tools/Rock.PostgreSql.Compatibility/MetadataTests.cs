@@ -57,6 +57,35 @@ namespace Rock.PostgreSql.Compatibility
         }
 
         [TestMethod]
+        public void ManifestPreservesReviewedDefault()
+        {
+            using (var db = new TestContext(Environment.GetEnvironmentVariable("ROCK_POSTGRES_TEST_CONNECTION")))
+            {
+                var manifest = new PostgreSqlEfRelationshipReader().ReadManifest(db, new Version(21,0,3),
+                    (schema, table, column) => table == "TestEntity" && column == "Amount"
+                        ? Tuple.Create("0", (string)null) : null);
+                var table = manifest.Tables.Single(t => t.Name == "TestEntity");
+                Assert.AreEqual("0", table.Columns.Single(c => c.Name == "Amount").DefaultExpression);
+                StringAssert.Contains(new PostgreSqlSchemaGenerator().CreateTable(table), "DEFAULT 0");
+            }
+        }
+
+        [TestMethod]
+        public void RejectsInvalidReviewedExpressions()
+        {
+            using (var db = new TestContext(Environment.GetEnvironmentVariable("ROCK_POSTGRES_TEST_CONNECTION")))
+            {
+                var reader = new PostgreSqlEfStorageMetadataReader();
+                Assert.ThrowsException<InvalidOperationException>(() => reader.Read(db,
+                    (schema, table, column) => column == "Id" ? Tuple.Create("1", (string)null) : null));
+                Assert.ThrowsException<InvalidOperationException>(() => reader.Read(db,
+                    (schema, table, column) => column == "Amount" ? Tuple.Create(" ", (string)null) : null));
+                Assert.ThrowsException<InvalidOperationException>(() => reader.Read(db,
+                    (schema, table, column) => column == "Amount" ? Tuple.Create((string)null, "1") : null));
+            }
+        }
+
+        [TestMethod]
         public void ReadsRequiredCascadeRelationship()
         {
             using (var db = new MetadataContext(Environment.GetEnvironmentVariable("ROCK_POSTGRES_TEST_CONNECTION")))
