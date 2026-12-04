@@ -25,6 +25,47 @@ namespace Rock.Data.Database.PostgreSql
             }
         }
 
+        // Explicit diagnostic operation; use restricted SQL Server credentials.
+        public static string InspectStorageModel(string connectionString)
+        {
+            if (string.IsNullOrWhiteSpace(connectionString))
+                throw new ArgumentException("SQL Server connection string is required.", nameof(connectionString));
+            System.Data.Entity.Database.SetInitializer<RockContext>(null);
+            using (var context = new RockContext(connectionString))
+            {
+                var workspace = ((System.Data.Entity.Infrastructure.IObjectContextAdapter)context).ObjectContext.MetadataWorkspace;
+                var tables = new JArray();
+                foreach (var container in workspace.GetItems<System.Data.Entity.Core.Metadata.Edm.EntityContainer>(
+                    System.Data.Entity.Core.Metadata.Edm.DataSpace.SSpace))
+                foreach (var entitySet in container.BaseEntitySets)
+                {
+                    var set = entitySet as System.Data.Entity.Core.Metadata.Edm.EntitySet;
+                    if (set == null) continue;
+                    var columns = new JArray();
+                    foreach (var property in set.ElementType.Properties)
+                    {
+                        columns.Add(new JObject
+                        {
+                            ["name"] = property.Name,
+                            ["storeType"] = property.TypeUsage.EdmType.Name,
+                            ["storeGeneratedPattern"] = property.StoreGeneratedPattern.ToString(),
+                            ["requiresComputedReview"] = property.StoreGeneratedPattern ==
+                                System.Data.Entity.Core.Metadata.Edm.StoreGeneratedPattern.Computed
+                        });
+                    }
+                    tables.Add(new JObject
+                    {
+                        ["schema"] = string.IsNullOrEmpty(set.Schema) ? "dbo" : set.Schema,
+                        ["table"] = string.IsNullOrEmpty(set.Table) ? set.Name : set.Table,
+                        ["requiresStorageQueryReview"] = !string.IsNullOrWhiteSpace(set.DefiningQuery),
+                        ["columns"] = columns
+                    });
+                }
+                if (tables.Count == 0) throw new InvalidOperationException("No mapped storage tables found.");
+                return new JObject { ["formatVersion"] = 1, ["tableCount"] = tables.Count, ["tables"] = tables }.ToString();
+            }
+        }
+
         internal static ReviewedExpressionRegistry LoadReviewedExpressions(string path, Version version)
         {
             var root = JObject.Parse(File.ReadAllText(path), new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
