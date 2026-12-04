@@ -25,7 +25,7 @@ jobs:
           for dir in . Rock.JavaScript.Obsidian; do
             (
               cd "$dir"
-              npm install --package-lock-only --ignore-scripts --no-audit
+              npm update --package-lock-only --ignore-scripts --no-audit
               npm audit fix --package-lock-only --ignore-scripts || {
                 echo "Audit fix returned nonzero; checking generated lockfile."
               }
@@ -38,6 +38,7 @@ jobs:
         run: |
           npm ci --no-audit
           npm run build
+          npm test -- --runInBand
       - name: Publish lockfile changes
         shell: bash
         run: |
@@ -56,6 +57,7 @@ jobs:
             node-audit.json
             Rock.JavaScript.Obsidian/node-audit.json
       - name: Verify security audit
+        if: always()
         run: |
           status=0
           npm audit --audit-level=low || status=1
