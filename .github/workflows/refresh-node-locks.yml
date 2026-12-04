@@ -32,12 +32,23 @@ jobs:
               npm audit --json > node-audit.json || true
             )
           done < <(git ls-files -z '*package-lock.json')
-      - name: Build and test Obsidian
-        working-directory: Rock.JavaScript.Obsidian
+      - name: Build and test frontend projects
+        shell: bash
         run: |
-          npm ci --no-audit
-          npm run build
-          npm test -- --runInBand
+          set -euo pipefail
+          for dir in Rock.JavaScript.Obsidian Rock.Frontend.Styles Rock.JavaScript.EditorJs Rock.JavaScript.Obsidian.Blocks Rock.JavaScript.Obsidian.Reporting Rock.JavaScript; do
+            (
+              cd "$dir"
+              echo "Building $dir"
+              npm ci --no-audit
+              npm run build
+              case "$dir" in
+                Rock.JavaScript.Obsidian|Rock.JavaScript.Obsidian.Blocks)
+                  npm test -- --runInBand
+                  ;;
+              esac
+            )
+          done
       - name: Verify security audit
         if: always()
         run: |
