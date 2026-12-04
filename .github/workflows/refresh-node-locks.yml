@@ -1,0 +1,53 @@
+name: Refresh Node dependency locks
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths: ['.github/workflows/refresh-node-locks.yml']
+permissions:
+  contents: write
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Resolve compatible security updates
+        shell: bash
+        run: |
+          set -euo pipefail
+          npm install --global npm@11
+          for dir in . Rock.JavaScript.Obsidian; do
+            (
+              cd "$dir"
+              npm install --package-lock-only --ignore-scripts --no-audit
+              npm audit fix --package-lock-only --ignore-scripts || {
+                echo "Audit fix returned nonzero; checking generated lockfile."
+              }
+              npm ci --ignore-scripts --no-audit
+              npm audit --json > node-audit.json || true
+            )
+          done
+      - name: Publish lockfile changes
+        shell: bash
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add package-lock.json Rock.JavaScript.Obsidian/package-lock.json
+          if ! git diff --cached --quiet; then
+            git commit -m "Refresh npm lockfiles with compatible security updates"
+            git push origin HEAD:feature/postgresql-support
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: node-audit-reports
+          path: |
+            node-audit.json
+            Rock.JavaScript.Obsidian/node-audit.json
+      - name: Verify security audit
+        run: |
+          npm audit --audit-level=moderate
+          cd Rock.JavaScript.Obsidian
+          npm audit --audit-level=moderate
