@@ -11,6 +11,7 @@ namespace Rock.Data.Database.PostgreSql
         internal Version Version { get; }
         internal IReadOnlyList<PostgreSqlTableDefinition> Tables { get; }
         private readonly List<Func<DbTransaction, bool>> checks = new List<Func<DbTransaction, bool>>();
+        private readonly List<object> constraints = new List<object>();
         private readonly List<string> descriptions = new List<string>();
 
         internal PostgreSqlBaselineManifest(Version version, IEnumerable<PostgreSqlTableDefinition> tables)
@@ -29,6 +30,8 @@ namespace Rock.Data.Database.PostgreSql
         {
             var source = (string[])columns.Clone();
             var target = (string[])targetColumns.Clone();
+            constraints.Add(new { kind = "foreignKey", schema, table, columns = source,
+                targetSchema, targetTable, targetColumns = target, deleteAction = action.ToString() });
             Add("Foreign key: " + schema + "." + table + "(" + string.Join(",",source) + ")",
                 tx => new PostgreSqlConstraintValidator().HasForeignKey(tx,schema,table,source,targetSchema,targetTable,target,action));
         }
@@ -36,6 +39,7 @@ namespace Rock.Data.Database.PostgreSql
         internal void RequireUnique(string schema,string table,string[] columns)
         {
             var keys = (string[])columns.Clone();
+            constraints.Add(new { kind = "unique", schema, table, columns = keys });
             Add("Unique: " + schema + "." + table + "(" + string.Join(",",keys) + ")",
                 tx => new PostgreSqlConstraintValidator().HasUnique(tx,schema,table,keys));
         }
@@ -43,6 +47,7 @@ namespace Rock.Data.Database.PostgreSql
         internal void RequireIndex(string schema,string table,string[] columns,bool unique)
         {
             var keys = (string[])columns.Clone();
+            constraints.Add(new { kind = "index", schema, table, columns = keys, unique });
             Add("Index: " + schema + "." + table + "(" + string.Join(",",keys) + ")",
                 tx => new PostgreSqlConstraintValidator().HasIndex(tx,schema,table,keys,unique));
         }
@@ -79,8 +84,10 @@ namespace Rock.Data.Database.PostgreSql
             {
                 formatVersion = 1,
                 rockVersion = Version.ToString(),
-                scope = "TablesColumnsPrimaryKeys",
-                tables
+                scope = "TablesColumnsPrimaryKeysRequiredConstraints",
+                tables,
+                constraints = constraints.Select(c => Newtonsoft.Json.Linq.JObject.FromObject(c))
+                    .OrderBy(c => c.ToString(Newtonsoft.Json.Formatting.None), StringComparer.Ordinal).ToArray()
             }, Newtonsoft.Json.Formatting.Indented);
         }
 
