@@ -9,9 +9,11 @@ namespace Rock.Data.Database.PostgreSql
 {
     // Caller owns the initialized context and reviewed expression registry.
     // This is an explicit administrative operation, never a startup migration.
+    /// <summary>Exports EF6 storage metadata for PostgreSQL migration review.</summary>
     public static class PostgreSqlRockContextInventory
     {
         // Invoke only in a dedicated administrative process, before any RockContext is initialized.
+        /// <summary>Exports reviewed identity and structural inventories from the SQL Server EF model.</summary>
         public static void ExportFromSqlServer(string connectionString, string rockVersion, string outputDirectory, string reviewedExpressionPath = null)
         {
             if (string.IsNullOrWhiteSpace(connectionString))
@@ -26,6 +28,7 @@ namespace Rock.Data.Database.PostgreSql
         }
 
         // Explicit diagnostic operation; use restricted SQL Server credentials.
+        /// <summary>Returns a JSON inventory of mapped storage types and pending conversion reviews.</summary>
         public static string InspectStorageModel(string connectionString)
         {
             if (string.IsNullOrWhiteSpace(connectionString))
