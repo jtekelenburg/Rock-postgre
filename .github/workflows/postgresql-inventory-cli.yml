@@ -27,3 +27,35 @@ jobs:
         run: |
           & ./tools/Rock.PostgreSql.Inventory/bin/Release/net48/Rock.PostgreSql.Inventory.exe --diagnostics
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Inspect model against isolated SQL Server LocalDB
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $instance = 'RockInventoryCI'
+          $exe = './tools/Rock.PostgreSql.Inventory/bin/Release/net48/Rock.PostgreSql.Inventory.exe'
+          Get-Command SqlLocalDB.exe -ErrorAction Stop
+          try {
+            & SqlLocalDB.exe create $instance
+            if ($LASTEXITCODE -ne 0) { throw 'LocalDB creation failed' }
+            & SqlLocalDB.exe start $instance
+            if ($LASTEXITCODE -ne 0) { throw 'LocalDB startup failed' }
+            $env:ROCK_SQLSERVER_INVENTORY_CONNECTION = "Server=(localdb)\$instance;Initial Catalog=master;Integrated Security=True;Connect Timeout=30"
+            New-Item -ItemType Directory -Path inventory-output -Force | Out-Null
+            & $exe --inspect-model inventory-output/RockRawModel.json
+            if ($LASTEXITCODE -ne 0) { throw 'Model inspection failed' }
+            $report = Get-Content inventory-output/RockRawModel.json -Raw | ConvertFrom-Json
+            if ($report.tableCount -le 0 -or $report.columnCount -le 0 -or $report.baselineCertified -ne $false) {
+              throw 'Invalid raw model report'
+            }
+            Write-Host "Tables: $($report.tableCount); Columns: $($report.columnCount); Review items: $($report.reviewItemCount)"
+          } finally {
+            Remove-Item Env:ROCK_SQLSERVER_INVENTORY_CONNECTION -ErrorAction SilentlyContinue
+            & SqlLocalDB.exe stop $instance
+            & SqlLocalDB.exe delete $instance
+          }
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: rock-raw-model
+          path: inventory-output/RockRawModel.json
+          if-no-files-found: error
