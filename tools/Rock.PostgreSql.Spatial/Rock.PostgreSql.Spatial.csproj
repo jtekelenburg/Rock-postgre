@@ -11,5 +11,7 @@
     <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSpatialPrerequisites.cs" Link="PostgreSqlSpatialPrerequisites.cs" />
     <Compile Include="../Rock.PostgreSql.Compatibility/SpatialPrerequisiteTests.cs" Link="SpatialPrerequisiteTests.cs" />
       <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSpatialTypeMapper.cs" Link="PostgreSqlSpatialTypeMapper.cs" />
+      <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSpatialValue.cs" Link="PostgreSqlSpatialValue.cs" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlWkbValidator.cs" Link="PostgreSqlWkbValidator.cs" />
   </ItemGroup>
 </Project>
