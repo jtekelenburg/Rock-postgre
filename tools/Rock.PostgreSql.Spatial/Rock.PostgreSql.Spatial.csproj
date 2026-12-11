@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" Version="4.1.13" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="MSTest.TestFramework" Version="3.6.4" />
+    <PackageReference Include="MSTest.TestAdapter" Version="3.6.4" />
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlSpatialPrerequisites.cs" Link="PostgreSqlSpatialPrerequisites.cs" />
+    <Compile Include="../Rock.PostgreSql.Compatibility/SpatialPrerequisiteTests.cs" Link="SpatialPrerequisiteTests.cs" />
+  </ItemGroup>
+</Project>
