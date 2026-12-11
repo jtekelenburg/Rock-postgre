@@ -44,7 +44,8 @@ public class ReviewedExpressionRegistryTests
     public void UnmatchedEntryIsRejected()
     {
         var registry = Load(Entry());
-        Assert.ThrowsExactly<InvalidDataException>(() => registry.EnsureConsumed());
+        var exception = Assert.ThrowsExactly<InvalidDataException>(() => registry.EnsureConsumed());
+        StringAssert.Contains(exception.Message, "dbo.Probe.Amount");
     }
 
     [TestMethod]
