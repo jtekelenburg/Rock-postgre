@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.IO;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
@@ -194,7 +195,9 @@ namespace Rock.Data.Database.PostgreSql
             internal void EnsureConsumed()
             {
                 if (remaining.Count != 0)
-                    throw new InvalidDataException("Unmatched reviewed expression entries: " + remaining.Count);
+                    throw new InvalidDataException("Unmatched reviewed expression entries: " + remaining.Count + ": " +
+                        string.Join(", ", remaining.Select(key => key.Item1 + "." + key.Item2 + "." + key.Item3)
+                            .OrderBy(name => name, StringComparer.Ordinal)));
             }
         }
 
