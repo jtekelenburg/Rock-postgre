@@ -11,8 +11,10 @@ namespace Rock.Data.Database.PostgreSql
             if (clrType.IsEnum) clrType = Enum.GetUnderlyingType(clrType);
             if (clrType == typeof(string))
             {
-                if (!maxLength.HasValue || maxLength == -1) return "text";
+                // EF6 SQL Server nvarchar(max) may expose its provider maximum as a finite facet.
+                if (!maxLength.HasValue || maxLength == -1 || maxLength == 1073741823 || maxLength == int.MaxValue) return "text";
                 if (maxLength <= 0) throw new ArgumentOutOfRangeException(nameof(maxLength));
+                if (maxLength > 10485760) throw new NotSupportedException("String length exceeds PostgreSQL varchar limit; review required.");
                 return $"varchar({maxLength.Value})";
             }
             if (clrType == typeof(decimal))
