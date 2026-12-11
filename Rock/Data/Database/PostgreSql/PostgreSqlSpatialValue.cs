@@ -16,7 +16,7 @@ namespace Rock.Data.Database.PostgreSql
             if (srid < 0 || srid > 998999 || (isGeography && srid == 0))
                 throw new ArgumentOutOfRangeException(nameof(srid));
             _wkb = (byte[])wkb.Clone();
-            PostgreSqlWkbValidator.Validate(_wkb);
+            PostgreSqlWkbValidator.Validate(_wkb, srid);
             Srid = srid;
             IsGeography = isGeography;
         }
