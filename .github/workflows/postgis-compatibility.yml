@@ -1,0 +1,49 @@
+name: PostGIS compatibility
+on:
+  workflow_dispatch:
+  push:
+    branches: [feature/postgresql-support]
+    paths:
+      - 'Rock/Data/Database/PostgreSql/**'
+      - 'tools/Rock.PostgreSql.Compatibility/**'
+      - '.github/workflows/postgis-compatibility.yml'
+permissions:
+  contents: read
+jobs:
+  spatial:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgis:
+        image: postgis/postgis:17-3.5
+        env:
+          POSTGRES_USER: rocktest
+          POSTGRES_PASSWORD: ci-only-disposable
+          POSTGRES_DB: rockspatial
+        ports:
+          - 55432:5432
+        options: >-
+          --health-cmd "pg_isready -U rocktest -d rockspatial"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify spatial extension
+        run: |
+          docker exec ${{ job.services.postgis.id }} psql -U rocktest -d rockspatial -v ON_ERROR_STOP=1 -c "CREATE EXTENSION IF NOT EXISTS postgis;"
+          docker exec ${{ job.services.postgis.id }} psql -U rocktest -d rockspatial -v ON_ERROR_STOP=1 -c "SELECT PostGIS_Full_Version();"
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run spatial prerequisite tests
+        env:
+          ROCK_POSTGRES_TEST_CONNECTION: 'Host=127.0.0.1;Port=55432;Database=rockspatial;Username=rocktest;Password=ci-only-disposable'
+          ROCK_REQUIRE_POSTGIS: '1'
+        run: dotnet test tools/Rock.PostgreSql.Spatial/Rock.PostgreSql.Spatial.csproj -c Release --logger trx
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: postgis-test-results
+          path: tools/Rock.PostgreSql.Spatial/TestResults/*.trx
+          if-no-files-found: ignore
