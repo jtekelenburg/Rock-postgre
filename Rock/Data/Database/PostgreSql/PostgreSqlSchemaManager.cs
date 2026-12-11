@@ -9,6 +9,17 @@ namespace Rock.Data.Database.PostgreSql
     {
         internal void Deploy(DbConnection connection, IEnumerable<string> statements)
         {
+            Execute(connection, statements, false);
+        }
+
+        // Use a disposable database: rollback does not undo every possible external side effect.
+        internal void Validate(DbConnection connection, IEnumerable<string> statements)
+        {
+            Execute(connection, statements, true);
+        }
+
+        private static void Execute(DbConnection connection, IEnumerable<string> statements, bool validateOnly)
+        {
             if (connection == null) throw new ArgumentNullException(nameof(connection));
             if (statements == null) throw new ArgumentNullException(nameof(statements));
             if (connection.State != ConnectionState.Open) throw new InvalidOperationException("Open connection required.");
@@ -24,7 +35,10 @@ namespace Rock.Data.Database.PostgreSql
                         command.ExecuteNonQuery();
                     }
                 }
-                transaction.Commit();
+                if (validateOnly)
+                    transaction.Rollback();
+                else
+                    transaction.Commit();
             }
         }
     }
