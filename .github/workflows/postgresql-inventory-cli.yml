@@ -7,6 +7,7 @@ on:
       - 'tools/Rock.PostgreSql.Inventory/**'
       - 'Rock/Data/Database/**'
       - 'Rock/Rock.csproj'
+      - 'tools/Test-RockRawModelInventory*.ps1'
       - '.github/workflows/postgresql-inventory-cli.yml'
 permissions:
   contents: read
@@ -27,6 +28,9 @@ jobs:
         run: |
           & ./tools/Rock.PostgreSql.Inventory/bin/Release/net48/Rock.PostgreSql.Inventory.exe --diagnostics
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Raw inventory validator regression tests
+        shell: pwsh
+        run: ./tools/Test-RockRawModelInventoryRegression.ps1
       - name: Inspect model against isolated SQL Server LocalDB
         shell: pwsh
         run: |
@@ -53,6 +57,9 @@ jobs:
             & SqlLocalDB.exe stop $instance
             & SqlLocalDB.exe delete $instance
           }
+      - name: Validate extracted inventory
+        shell: pwsh
+        run: ./tools/Test-RockRawModelInventory.ps1 -Path inventory-output/RockRawModel.json
       - uses: actions/upload-artifact@v4
         if: success()
         with:
