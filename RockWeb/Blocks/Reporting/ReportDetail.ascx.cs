@@ -1529,7 +1529,7 @@ namespace RockWeb.Blocks.Reporting
             SetEditMode( false );
             hfReportId.SetValue( report.Id );
             lReadOnlyTitle.Text = report.Name.FormatAsHtmlTitle();
-            lReportDescription.Text = report.Description.ConvertMarkdownToHtml();
+            lReportDescription.Text = report.Description.ConvertMarkdownToSanitizedHtml();
 
             SetupTimeToRunLabel( report );
             SetupNumberOfRuns( report );
@@ -1538,7 +1538,7 @@ namespace RockWeb.Blocks.Reporting
             if ( report.Category != null )
             {
                 lCategory.Text = new DescriptionList()
-                    .Add( "Category", report.Category.Name )
+                    .Add( "Category", report.Category.Name.EncodeHtml() )
                     .Html;
             }
 
@@ -1550,7 +1550,7 @@ namespace RockWeb.Blocks.Reporting
                 queryParams.Add( "DataViewId", report.DataViewId.ToString() );
 
                 lDataView.Text = new DescriptionList()
-                    .Add( "Data View", $"<a href='{LinkedPageUrl( AttributeKey.DataViewPage, queryParams )}'>{report.DataView.Name}</a>" )
+                    .Add( "Data View", $"<a href='{LinkedPageUrl( AttributeKey.DataViewPage, queryParams )}'>{report.DataView.Name.EncodeHtml()}</a>" )
                     .Html;
             }
 
@@ -2082,7 +2082,8 @@ namespace RockWeb.Blocks.Reporting
 
             using ( var rockContext = RockApp.Current.CreateRockContext() )
             {
-                var result = component?.ExecuteComponentRequest( request, securityGrant, rockContext, RequestContext );
+                // Block actions set the request context through IRockBlockType, not the WebForms property.
+                var result = component?.ExecuteComponentRequest( request, securityGrant, rockContext, ( ( IRockBlockType ) this ).RequestContext );
 
                 return new BlockActionResult( System.Net.HttpStatusCode.OK, result );
             }

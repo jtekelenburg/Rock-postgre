@@ -285,6 +285,14 @@ $(document).ready(function() {
                 return;
             }
 
+            // The copy opens unsaved in the editor, where the other filters can be changed around a
+            // selection the person may not edit, so it needs the same check as editing the original.
+            if ( !newItem.IsAuthorizedForAllDataViewComponents( Authorization.EDIT, CurrentPerson, ( RockContext ) dataViewService.Context, out var authorizationMessage ) )
+            {
+                nbEditModeMessage.Text = authorizationMessage;
+                return;
+            }
+
             newItem.Name += " (Copy)";
 
             // Reset the stored identifier for the active Data View.
@@ -978,7 +986,7 @@ $(document).ready(function() {
             hlblEditDataViewId.Visible = false;
             lbCreateReport.Visible = false;
 
-            lActionTitle.Text = dataView.Name;
+            lActionTitle.Text = dataView.Name.FormatAsHtmlTitle();
 
             var rockContext = RockApp.Current.CreateRockContext();
             BindDataTransformations( rockContext );
@@ -1003,7 +1011,7 @@ $(document).ready(function() {
                 lbViewCreateReport.Visible = false;
             }
 
-            lDescription.Text = dataView.Description.ConvertMarkdownToHtml();
+            lDescription.Text = dataView.Description.ConvertMarkdownToSanitizedHtml();
 
             DescriptionList descriptionListMain = new DescriptionList();
 
@@ -1014,7 +1022,7 @@ $(document).ready(function() {
 
             if ( dataView.Category != null )
             {
-                descriptionListMain.Add( "Category", dataView.Category.Name );
+                descriptionListMain.Add( "Category", dataView.Category.Name.EncodeHtml() );
             }
 
             if ( dataView.TransformEntityType != null )
@@ -1043,7 +1051,8 @@ $(document).ready(function() {
                     var entityTypeType = entityTypeCache.GetEntityType();
                     if ( entityTypeType != null )
                     {
-                        descriptionListFilters.Add( "Filter", dataView.DataViewFilter.ToString( entityTypeType ) );
+                        // The filter description is plain text that can include saved filter values and entity names.
+                        descriptionListFilters.Add( "Filter", dataView.DataViewFilter.ToString( entityTypeType ).EncodeHtml() );
                     }
                 }
             }
@@ -1096,7 +1105,7 @@ $(document).ready(function() {
                          && f.EntityTypeId == otherDataViewFilterComponentEntityId ) ).ToList();
 
             relatedDataViews.AddRange( otherDataViewsLegacy );
-            relatedDataViews = relatedDataViews.DistinctBy( r => r.Id ).OrderBy( a => a.Name ).ToList();
+            relatedDataViews = relatedDataViews.DistinctBy( r => r.Id ).Where( r => r.IsAuthorized( Authorization.VIEW, CurrentPerson ) ).OrderBy( a => a.Name ).ToList();
 
             StringBuilder sbDataViews = new StringBuilder();
             var dataViewDetailPage = GetAttributeValue( AttributeKey.DataViewDetailPage );
@@ -1115,11 +1124,11 @@ $(document).ready(function() {
                     sbDataViews.AppendFormat(
                         "<a href=\"{0}\">{1}</a><br>",
                         dataViewDetailPageUrl,
-                        relatedDataView.Name );
+                        relatedDataView.Name.EncodeHtml() );
                 }
                 else
                 {
-                    sbDataViews.Append( relatedDataView.Name + "<br>" );
+                    sbDataViews.Append( relatedDataView.Name.EncodeHtml() + "<br>" );
                 }
             }
 
@@ -1147,11 +1156,11 @@ $(document).ready(function() {
                     sbReports.AppendFormat(
                         "<a href=\"{0}\">{1}</a><br>",
                         reportDetailPageUrl,
-                        report.Name );
+                        report.Name.EncodeHtml() );
                 }
                 else
                 {
-                    sbReports.Append( report.Name + "<br>" );
+                    sbReports.Append( report.Name.EncodeHtml() + "<br>" );
                 }
             }
 
@@ -1166,6 +1175,8 @@ $(document).ready(function() {
             var groupSyncs = groupSyncService
                 .Queryable()
                 .Where( a => a.SyncDataViewId == dataView.Id )
+                .ToList()
+                .Where( a => a.Group == null || a.Group.IsAuthorized( Authorization.VIEW, CurrentPerson ) )
                 .ToList();
 
             var groupDetailPage = GetAttributeValue( AttributeKey.GroupDetailPage );
@@ -1176,8 +1187,8 @@ $(document).ready(function() {
                 {
                     string groupAndRole = string.Format(
                         "{0} - {1}",
-                        groupSync.Group != null ? groupSync.Group.Name : "(Id: " + groupSync.GroupId.ToStringSafe() + ")",
-                        groupSync.GroupTypeRole.Name );
+                        groupSync.Group != null ? groupSync.Group.Name.EncodeHtml() : "(Id: " + groupSync.GroupId.ToStringSafe() + ")",
+                        groupSync.GroupTypeRole.Name.EncodeHtml() );
 
                     if ( !string.IsNullOrWhiteSpace( groupDetailPage ) && groupSync.Group != null )
                     {
@@ -1475,7 +1486,7 @@ $(document).ready(function() {
 
         protected void tbName_TextChanged( object sender, EventArgs e )
         {
-            lActionTitle.Text = tbName.Text;
+            lActionTitle.Text = tbName.Text.FormatAsHtmlTitle();
         }
 
         #endregion
@@ -1910,7 +1921,8 @@ $(document).ready(function() {
 
             using ( var rockContext = RockApp.Current.CreateRockContext() )
             {
-                var result = component?.ExecuteComponentRequest( request, securityGrant, rockContext, RequestContext );
+                // Block actions set the request context through IRockBlockType, not the WebForms property.
+                var result = component?.ExecuteComponentRequest( request, securityGrant, rockContext, ( ( IRockBlockType ) this ).RequestContext );
 
                 return new BlockActionResult( System.Net.HttpStatusCode.OK, result );
             }

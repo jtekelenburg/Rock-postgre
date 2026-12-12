@@ -1870,15 +1870,29 @@ namespace Rock.Rest.v2
         }
 
         /// <summary>
-        /// Gets the asset storage provider [cache] and associated asset storage component using the ID stored in the hidden field.
+        /// Gets the asset storage provider [cache] and associated asset storage component if the current person can view the provider.
         /// </summary>
-        /// <returns>The asset storage provider and component.</returns>
+        /// <param name="assetStorageProviderId">The asset storage provider identifier.</param>
+        /// <returns>The asset storage provider and component, or <c>null</c> values if the provider doesn't exist or the current person can't view it.</returns>
         private (AssetStorageProviderCache provider, AssetStorageComponent component) GetAssetStorageProvider( int assetStorageProviderId )
         {
-            var provider = AssetStorageProviderCache.Get( assetStorageProviderId );
-            var component = provider?.AssetStorageComponent;
+            /*
+                12/04/26 - JMH
 
-            return (provider, component);
+                The security grant only says the person may use the asset manager. Each asset
+                storage provider has its own VIEW rule, so every action that works with a
+                provider requires it.
+
+                Reason: Anyone with the asset manager grant could use every provider.
+            */
+            var provider = AssetStorageProviderCache.Get( assetStorageProviderId );
+
+            if ( provider == null || !provider.IsAuthorized( Security.Authorization.VIEW, RockRequestContext.CurrentPerson ) )
+            {
+                return (null, null);
+            }
+
+            return (provider, provider.AssetStorageComponent);
         }
 
         /// <summary>
@@ -1907,6 +1921,16 @@ namespace Rock.Rest.v2
                     // is never encrypted. Local roots must always decrypt.
                     if ( encryptedRoot == string.Empty && assetStorageProviderId != 0 )
                     {
+                        // Only a provider whose root folder really is blank is
+                        // issued an empty root.
+                        var provider = AssetStorageProviderCache.Get( assetStorageProviderId );
+                        var providerRoot = provider?.AssetStorageComponent?.GetRootFolder( provider.ToEntity() );
+
+                        if ( provider == null || providerRoot.IsNotNullOrWhiteSpace() )
+                        {
+                            return null;
+                        }
+
                         root = string.Empty;
                     }
                     else
@@ -2457,7 +2481,7 @@ namespace Rock.Rest.v2
         private (List<TreeItemBag>, List<string> updatedExpandedFolders) GetAssetStorageProviders( List<string> expandedFolders, AssetManagerAsset selectedFolder )
         {
             var providers = AssetStorageProviderCache.All()
-                .Where( a => a.EntityTypeId.HasValue && a.IsActive );
+                .Where( a => a.EntityTypeId.HasValue && a.IsActive && a.IsAuthorized( Security.Authorization.VIEW, RockRequestContext.CurrentPerson ) );
             var tree = new List<TreeItemBag>();
             var updatedExpandedFolders = new List<string>();
 
@@ -2924,6 +2948,17 @@ namespace Rock.Rest.v2
                     }
                 }
 
+                if ( entity is Person badgePerson )
+                {
+                    var isCurrentPerson = badgePerson.Id == RockRequestContext.CurrentPerson.Id;
+                    var isPersonGranted = grant?.IsAccessGranted( badgePerson, Security.Authorization.VIEW ) == true;
+
+                    if ( !isCurrentPerson && !isPersonGranted )
+                    {
+                        return Unauthorized();
+                    }
+                }
+
                 BadgeCache badge = BadgeCache.Get( options.BadgeTypeGuid );
 
                 if ( badge == null || badge.EntityTypeId.Value != entityTypeCache.Id )
@@ -3000,6 +3035,17 @@ namespace Rock.Rest.v2
                         || grant?.IsAccessGranted( entity, Security.Authorization.VIEW ) == true;
 
                     if ( !isAuthorized )
+                    {
+                        return Unauthorized();
+                    }
+                }
+
+                if ( entity is Person badgePerson )
+                {
+                    var isCurrentPerson = badgePerson.Id == RockRequestContext.CurrentPerson.Id;
+                    var isPersonGranted = grant?.IsAccessGranted( badgePerson, Security.Authorization.VIEW ) == true;
+
+                    if ( !isCurrentPerson && !isPersonGranted )
                     {
                         return Unauthorized();
                     }
@@ -4420,6 +4466,14 @@ namespace Rock.Rest.v2
                     return errorResult;
                 }
 
+                var isSelectionRestricted = options.Selection.IsNotNullOrWhiteSpace()
+                    && !component.IsSelectionAuthorizedForEdit( filteredEntityType, options.Selection, RockRequestContext.CurrentPerson );
+
+                if ( isSelectionRestricted )
+                {
+                    return BadRequest( "You are not authorized to use this filter selection." );
+                }
+
                 var componentData = component.GetObsidianComponentData( filteredEntityType, options.Selection, rockContext, RockRequestContext )
                     ?? new Dictionary<string, string>();
 
@@ -4477,6 +4531,15 @@ namespace Rock.Rest.v2
 
                 var componentData = options.ComponentData ?? new Dictionary<string, string>();
                 var selection = component.GetSelectionFromObsidianComponentData( filteredEntityType, componentData, rockContext, RockRequestContext );
+
+                var isSelectionRestricted = selection.IsNotNullOrWhiteSpace()
+                    && !component.IsSelectionAuthorizedForEdit( filteredEntityType, selection, RockRequestContext.CurrentPerson );
+
+                if ( isSelectionRestricted )
+                {
+                    return BadRequest( "You are not authorized to use this filter selection." );
+                }
+
                 var formattedSelection = selection.IsNotNullOrWhiteSpace()
                     ? component.FormatSelection( filteredEntityType, selection )
                     : null;
@@ -4581,6 +4644,11 @@ namespace Rock.Rest.v2
                 if ( selection.IsNullOrWhiteSpace() )
                 {
                     return Ok( string.Empty );
+                }
+
+                if ( !filterComponent.IsSelectionAuthorizedForEdit( entityType.GetEntityType(), selection, RockRequestContext.CurrentPerson ) )
+                {
+                    return BadRequest( "You are not authorized to use this filter selection." );
                 }
 
                 return Ok( filterComponent.FormatSelection( entityType.GetEntityType(), selection ) );
@@ -4728,12 +4796,24 @@ namespace Rock.Rest.v2
 
             definedValue.LoadAttributes();
 
-            var attributes = definedValue.Attributes.ToDictionary( a => a.Key, a =>
+            /*
+                12/02/2026 - MSE
+
+                The new value form must only list attributes the person may edit.
+                The endpoint's own check (REST action or security grant) is the
+                record-level gate, so only an explicit deny on the attribute is
+                honored here.
+
+                Reason: Do not expose or accept values for attributes the person is denied EDIT on.
+            */
+            var editableAttributes = definedValue.Attributes.Where( a => IsAttributeEditAllowed( a.Value ) ).ToList();
+
+            var attributes = editableAttributes.ToDictionary( a => a.Key, a =>
             {
                 return PublicAttributeHelper.GetPublicAttributeForEdit( a.Value );
             } );
 
-            var defaultValues = definedValue.Attributes.ToDictionary( a => a.Key, a =>
+            var defaultValues = editableAttributes.ToDictionary( a => a.Key, a =>
             {
                 var config = a.Value.ConfigurationValues;
                 var fieldType = a.Value.FieldType.Field;
@@ -4791,10 +4871,9 @@ namespace Rock.Rest.v2
                 // Assign Attributes
                 Attribute.Helper.LoadAttributes( definedValue );
 
-                foreach ( KeyValuePair<string, AttributeValueCache> attr in definedValue.AttributeValues )
-                {
-                    definedValue.AttributeValues[attr.Key].Value = options.AttributeValues.GetValueOrNull( attr.Key );
-                }
+                // Only set values for attributes the person may edit (see
+                // DefinedValueEditorGetAttributes).
+                definedValue.SetPublicAttributeValues( options.AttributeValues ?? new Dictionary<string, string>(), RockRequestContext.CurrentPerson, enforceSecurity: false, attributeFilter: IsAttributeEditAllowed );
 
                 if ( !definedValue.IsValid )
                 {
@@ -6857,9 +6936,20 @@ namespace Rock.Rest.v2
             }
 
             var list = new List<ListItemBag>();
+            var selectedValues = options.SelectedValues ?? new List<string>();
 
             foreach ( var schoolGrade in schoolGrades.DefinedValues.OrderByDescending( a => a.Value.AsInteger() ) )
             {
+                var value = options.UseGuidAsValue ? schoolGrade.Guid.ToString() : schoolGrade.Value;
+                var isSelected = selectedValues.Contains( value, StringComparer.OrdinalIgnoreCase );
+
+                // Hide inactive grades, but keep one that is already selected so that
+                // editing a person whose grade was made inactive doesn't clear it.
+                if ( !schoolGrade.IsActive && !isSelected )
+                {
+                    continue;
+                }
+
                 ListItemBag listItem = new ListItemBag();
                 if ( options.UseAbbreviation )
                 {
@@ -6871,7 +6961,7 @@ namespace Rock.Rest.v2
                     listItem.Text = schoolGrade.Description;
                 }
 
-                listItem.Value = options.UseGuidAsValue ? schoolGrade.Guid.ToString() : schoolGrade.Value;
+                listItem.Value = value;
 
                 list.Add( listItem );
             }
@@ -9423,10 +9513,9 @@ namespace Rock.Rest.v2
 
                 location.LoadAttributes( rockContext );
 
-                foreach ( KeyValuePair<string, AttributeValueCache> attr in location.AttributeValues )
-                {
-                    location.AttributeValues[attr.Key].Value = options.AttributeValues.GetValueOrNull( attr.Key );
-                }
+                // Only set values for attributes the person may edit (see
+                // LocationListGetAttributes).
+                location.SetPublicAttributeValues( options.AttributeValues ?? new Dictionary<string, string>(), currentPerson, enforceSecurity: false, attributeFilter: IsAttributeEditAllowed );
 
                 if ( !location.IsValid )
                 {
@@ -13294,23 +13383,42 @@ namespace Rock.Rest.v2
                 {
                     allAttributes.Add( attribute );
                 }
+                /*
+                    12/02/2026 - MSE
+
+                    LocationListGetAttributes only requires a signed-in person, so
+                    the bags must not carry the per-field security grant token that
+                    GetPublicAttributeForEdit creates. On later versions that token
+                    can grant asset and file manager access.
+
+                    Reason: Do not hand a security grant to any signed-in person.
+                */
                 var attributeList = allAttributes
-                    .Where( a => a.IsActive )
-                    .Select( a => new PublicAttributeBag
+                    .Where( a => a.IsActive && IsAttributeEditAllowed( a ) )
+                    .Select( a =>
                     {
-                        AttributeGuid = a.Guid,
-                        FieldTypeGuid = FieldTypeCache.Get( a.FieldTypeId ).Guid,
-                        Name = a.Name,
-                        Key = a.Key,
-                        Description = a.Description,
-                        IsRequired = a.IsRequired,
-                        Order = a.Order,
-                        ConfigurationValues = a.ConfigurationValues
+                        var bag = PublicAttributeHelper.GetPublicAttributeForEdit( a );
+
+                        bag.SecurityGrantToken = null;
+
+                        return bag;
                     } )
                     .ToList();
 
                 return attributeList;
             }
+        }
+
+        /// <summary>
+        /// Determines whether the current person is not explicitly denied
+        /// EDIT on the attribute. An attribute without an explicit rule is
+        /// allowed so the calling endpoint's own check remains the record-level gate.
+        /// </summary>
+        /// <param name="attribute">The attribute to check.</param>
+        /// <returns><c>true</c> if the attribute may be listed and set; otherwise <c>false</c>.</returns>
+        private bool IsAttributeEditAllowed( AttributeCache attribute )
+        {
+            return Authorization.AuthorizedForEntity( attribute, Authorization.EDIT, RockRequestContext.CurrentPerson ) != false;
         }
 
         /// <summary>

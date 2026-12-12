@@ -364,7 +364,6 @@ namespace Rock.Workflow.Action
                 Campuses = campuses,
                 EntityType = entityTypeCache,
                 Entity = entity,
-                TransactionSummaryTemplate = GetAttributeValue( action, AttributeKey.TransactionSummary, true ),
                 TransactionType = DefinedValueCache.Get( GetAttributeValue( action, AttributeKey.TransactionType ).AsGuid(), rockContext ),
                 TransactionSource = DefinedValueCache.Get( GetAttributeValue( action, AttributeKey.TransactionSource ).AsGuid(), rockContext ),
                 BatchPrefixTemplate = GetAttributeValue( action, AttributeKey.BatchPrefix ),
@@ -507,7 +506,7 @@ namespace Rock.Workflow.Action
         {
             var mergeFields = GetMergeFields( action, requestContext );
 
-            return configuration.TransactionSummaryTemplate?.ResolveMergeFields( mergeFields ) ?? string.Empty;
+            return GetTextOrAttributeValue( action, AttributeKey.TransactionSummary, mergeFields );
         }
 
         /// <summary>
@@ -557,7 +556,19 @@ namespace Rock.Workflow.Action
 
             var savedAccountClientService = new FinancialPersonSavedAccountClientService( rockContext, person );
 
-            var accountOptions = new SavedFinancialAccountOptions
+            return savedAccountClientService.GetSavedFinancialAccountsForPersonAsAccountListItems( person.Id, GetSavedAccountOptions( configuration ) );
+        }
+
+        /// <summary>
+        /// Gets the options that limit saved accounts to the ones valid for
+        /// the current configuration: the action's gateway and the allowed
+        /// currency types.
+        /// </summary>
+        /// <param name="configuration">The workflow action configuration.</param>
+        /// <returns>The <see cref="SavedFinancialAccountOptions"/> that filter the saved accounts.</returns>
+        private static SavedFinancialAccountOptions GetSavedAccountOptions( PaymentConfiguration configuration )
+        {
+            return new SavedFinancialAccountOptions
             {
                 FinancialGatewayGuids = new List<Guid>
                 {
@@ -565,8 +576,6 @@ namespace Rock.Workflow.Action
                 },
                 CurrencyTypeGuids = GetSavedAccountAllowedCurrencyTypes( configuration )
             };
-
-            return savedAccountClientService.GetSavedFinancialAccountsForPersonAsAccountListItems( person.Id, accountOptions );
         }
 
         /// <summary>
@@ -716,10 +725,24 @@ namespace Rock.Workflow.Action
             // token when using a new payment method.
             if ( paymentData.SavedAccountGuid.HasValue && configuration.EnabledSavedAccounts )
             {
+                /*
+                    12/01/26 - MSE
+
+                    The accepted saved account must be one the form offers:
+                    the same person, the action's gateway, one of the allowed
+                    payment types when any are configured, and not a system
+                    account. This uses the same filter as GetSavedAccounts so
+                    the accepted list matches the offered one.
+
+                    Reason: The posted saved account decides what gets charged.
+                */
+                var queryOptions = GetSavedAccountOptions( configuration ).ToQueryOptions();
+                queryOptions.PersonIds = new List<int> { configuration.AuthorizedPersonAlias.PersonId };
+
+                var savedAccountGuid = paymentData.SavedAccountGuid.Value;
                 var savedAccount = new FinancialPersonSavedAccountService( rockContext )
-                    .Queryable()
-                    .Where( a => a.Guid == paymentData.SavedAccountGuid.Value
-                        && a.PersonAlias.PersonId == configuration.AuthorizedPersonAlias.PersonId )
+                    .GetFinancialPersonSavedAccountsQuery( queryOptions )
+                    .Where( a => a.Guid == savedAccountGuid )
                     .AsNoTracking()
                     .FirstOrDefault();
 
@@ -729,7 +752,7 @@ namespace Rock.Workflow.Action
                 }
                 else
                 {
-                    throw new Exception( "There was a problem retrieving the saved account" );
+                    throw new PayerMessageException( "There was a problem retrieving the saved account" );
                 }
             }
             else
@@ -773,7 +796,7 @@ namespace Rock.Workflow.Action
 
                 if ( errorMessage.IsNotNullOrWhiteSpace() )
                 {
-                    throw new Exception( errorMessage );
+                    throw new PayerMessageException( errorMessage );
                 }
 
                 paymentInfo.GatewayPersonIdentifier = customerToken;
@@ -796,7 +819,7 @@ namespace Rock.Workflow.Action
 
                 if ( errorMessage.IsNotNullOrWhiteSpace() )
                 {
-                    throw new Exception( errorMessage );
+                    throw new PayerMessageException( errorMessage );
                 }
             }
 
@@ -1098,11 +1121,18 @@ namespace Rock.Workflow.Action
                     }
                 };
             }
-            catch ( Exception ex )
+            catch ( PayerMessageException ex )
             {
                 ExceptionLogService.LogException( ex );
 
                 return CreateExceptionResult( ex.Message );
+            }
+            catch ( Exception ex )
+            {
+                ExceptionLogService.LogException( ex );
+
+                // The charge may have gone through before this failed, so don't invite a retry.
+                return CreateExceptionResult( "We were unable to process your request. Please contact us before trying again." );
             }
         }
 
@@ -1142,8 +1172,6 @@ namespace Rock.Workflow.Action
 
             public IEntity Entity { get; set; }
 
-            public string TransactionSummaryTemplate { get; set; }
-
             public DefinedValueCache TransactionType { get; set; }
 
             public DefinedValueCache TransactionSource { get; set; }
@@ -1176,6 +1204,17 @@ namespace Rock.Workflow.Action
             public Guid? SavedAccountGuid { get; set; }
 
             public string TransactionSummary { get; set; }
+        }
+
+        /// <summary>
+        /// An error whose message is safe to show the payer, such as a declined card or a missing saved account.
+        /// </summary>
+        private class PayerMessageException : Exception
+        {
+            public PayerMessageException( string message )
+                : base( message )
+            {
+            }
         }
 
         #endregion

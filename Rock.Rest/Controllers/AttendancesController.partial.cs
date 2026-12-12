@@ -98,6 +98,8 @@ namespace Rock.Rest.Controllers
         {
             using ( var rockContext = RockApp.Current.CreateRockContext() )
             {
+                EnsureCanRecordAttendance( new int?[] { groupId } );
+
                 // If personId is provided set the personAliasId to the primary alias of the person.
                 if ( personId != null )
                 {
@@ -118,6 +120,46 @@ namespace Rock.Rest.Controllers
                 var attendance = new AttendanceService( rockContext ).AddOrUpdate( personAliasId.Value, occurrenceDate, groupId, locationId, scheduleId, null );
                 rockContext.SaveChanges();
                 return attendance;
+            }
+        }
+
+        /// <summary>
+        /// Ensures the current person may record attendance for every group given, otherwise responds with a 403.
+        /// A person with Edit on Attendance may record any attendance, the same as a POST to api/Attendances.
+        /// Otherwise each group needs Manage Members, Edit or Take Attendance, like the Group Attendance Detail
+        /// block, and a row with no group (or a group that does not exist) is refused.
+        /// </summary>
+        /// <param name="groupIds">The group identifiers of the attendance being recorded.</param>
+        private void EnsureCanRecordAttendance( IEnumerable<int?> groupIds )
+        {
+            /*
+                12/03/2026 - MSE
+
+                REST Edit on these actions only says the caller may use the endpoint. Recording
+                attendance also needs the rights the Group Attendance Detail block asks for on
+                each group, unless the caller can already edit any attendance through
+                api/Attendances (Edit on the Attendance entity type).
+
+                Reason: Any person allowed on these actions could record attendance for any group.
+            */
+            var person = GetPerson();
+            if ( new Attendance().IsAuthorized( Rock.Security.Authorization.EDIT, person ) )
+            {
+                return;
+            }
+
+            foreach ( var groupId in groupIds.Distinct() )
+            {
+                var group = groupId.HasValue ? GroupCache.Get( groupId.Value ) : null;
+                var canRecord = group != null
+                    && ( group.IsAuthorized( Rock.Security.Authorization.MANAGE_MEMBERS, person )
+                        || group.IsAuthorized( Rock.Security.Authorization.EDIT, person )
+                        || group.IsAuthorized( Rock.Security.Authorization.TAKE_ATTENDANCE, person ) );
+
+                if ( !canRecord )
+                {
+                    throw new HttpResponseException( ControllerContext.Request.CreateErrorResponse( HttpStatusCode.Forbidden, "Not authorized to record attendance for this group." ) );
+                }
             }
         }
 
@@ -272,6 +314,29 @@ namespace Rock.Rest.Controllers
         }
 
         /// <summary>
+        /// Ensures the current person may schedule the group of the specified attendance record, otherwise responds with a 403.
+        /// A record that does not exist has nothing to change, so it is not checked.
+        /// </summary>
+        /// <param name="rockContext">The rock context.</param>
+        /// <param name="attendanceId">The attendance identifier.</param>
+        /// <param name="allowOwnAttendance">If true, the person the attendance is for may act on it without scheduling rights (confirm or decline).</param>
+        private void EnsureCanScheduleAttendance( RockContext rockContext, int attendanceId, bool allowOwnAttendance = false )
+        {
+            var attendance = new AttendanceService( rockContext ).GetSelect( attendanceId, a => new { a.OccurrenceId, PersonId = ( int? ) a.PersonAlias.PersonId } );
+            if ( attendance == null )
+            {
+                return;
+            }
+
+            if ( allowOwnAttendance && attendance.PersonId.HasValue && attendance.PersonId == GetPerson()?.Id )
+            {
+                return;
+            }
+
+            EnsureCanScheduleOccurrence( rockContext, attendance.OccurrenceId );
+        }
+
+        /// <summary>
         /// Updates attendance record to indicate person is not pending, or confirmed, or declined
         /// </summary>
         /// <param name="attendanceId">The attendance identifier.</param>
@@ -284,6 +349,7 @@ namespace Rock.Rest.Controllers
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
 
+            EnsureCanScheduleAttendance( rockContext, attendanceId );
             attendanceService.ScheduledPersonClear( attendanceId );
             rockContext.SaveChanges();
         }
@@ -303,6 +369,12 @@ namespace Rock.Rest.Controllers
         {
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
+
+            EnsureCanScheduleOccurrence( rockContext, attendanceOccurrenceId );
+            if ( fromAttendanceOccurrenceId.HasValue )
+            {
+                EnsureCanScheduleOccurrence( rockContext, fromAttendanceOccurrenceId.Value );
+            }
 
             var attendanceOccurrenceInfo = new AttendanceOccurrenceService( rockContext ).GetSelect( attendanceOccurrenceId, s => new
             {
@@ -372,6 +444,8 @@ namespace Rock.Rest.Controllers
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
 
+            EnsureCanScheduleOccurrence( rockContext, attendanceOccurrenceId );
+
             var currentPersonAlias = this.GetPersonAlias();
 
             var result = attendanceService.ScheduledPersonAddPending( personId, attendanceOccurrenceId, currentPersonAlias );
@@ -394,6 +468,8 @@ namespace Rock.Rest.Controllers
         {
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
+
+            EnsureCanScheduleOccurrence( rockContext, attendanceOccurrenceId );
 
             var currentPersonAlias = this.GetPersonAlias();
 
@@ -420,6 +496,7 @@ namespace Rock.Rest.Controllers
         {
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
+            EnsureCanScheduleAttendance( rockContext, attendanceId );
             attendanceService.ScheduledPersonPending( attendanceId );
 
             rockContext.SaveChanges();
@@ -437,6 +514,7 @@ namespace Rock.Rest.Controllers
         {
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
+            EnsureCanScheduleAttendance( rockContext, attendanceId, true );
             attendanceService.ScheduledPersonConfirm( attendanceId );
 
             rockContext.SaveChanges();
@@ -454,6 +532,7 @@ namespace Rock.Rest.Controllers
         {
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
+            EnsureCanScheduleAttendance( rockContext, attendanceId, true );
             attendanceService.ScheduledPersonDecline( attendanceId, null );
 
             rockContext.SaveChanges();
@@ -471,6 +550,7 @@ namespace Rock.Rest.Controllers
         {
             var rockContext = RockApp.Current.CreateRockContext();
             var attendanceService = new AttendanceService( rockContext );
+            EnsureCanScheduleAttendance( rockContext, attendanceId );
             var sendConfirmationAttendancesQuery = attendanceService.Queryable().Where( a => a.Id == attendanceId );
 
             attendanceService.SendScheduleConfirmationCommunication( sendConfirmationAttendancesQuery );
@@ -542,6 +622,8 @@ namespace Rock.Rest.Controllers
 
                 throw new HttpResponseException( response );
             }
+
+            EnsureCanRecordAttendance( attendancesImport.Attendances?.Select( a => a.GroupId ) ?? Enumerable.Empty<int?>() );
 
             AttendanceService.BulkAttendanceImport( attendancesImport );
         }

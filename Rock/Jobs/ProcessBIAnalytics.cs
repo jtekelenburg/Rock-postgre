@@ -239,8 +239,12 @@ namespace Rock.Jobs
                 }
                 catch ( System.Exception ex )
                 {
+#if REVIEW_NETFRAMEWORK
                     HttpContext context2 = HttpContext.Current;
                     ExceptionLogService.LogException( ex, context2 );
+#else
+                    ExceptionLogService.LogException( ex );
+#endif
                     throw;
                 }
             }
@@ -257,8 +261,12 @@ namespace Rock.Jobs
                 }
                 catch ( System.Exception ex )
                 {
+#if REVIEW_NETFRAMEWORK
                     HttpContext context2 = HttpContext.Current;
                     ExceptionLogService.LogException( ex, context2 );
+#else
+                    ExceptionLogService.LogException( ex );
+#endif
                     throw;
                 }
             }
@@ -508,11 +516,11 @@ namespace Rock.Jobs
                         object attributeValue;
                         if ( UseFormatValueForUpdate( attribute ) )
                         {
-                            attributeValue = attribute.FieldType.Field.FormatValue( null, modelAttributeValue, attribute.QualifierValues, false );
+                            attributeValue = attribute.FieldType.Field.FormatValue( modelAttributeValue, attribute.ConfigurationValues, false );
                         }
                         else
                         {
-                            attributeValue = attribute.FieldType.Field.ValueAsFieldType( null, modelAttributeValue, attribute.QualifierValues );
+                            attributeValue = attribute.FieldType.Field.ValueAsFieldType( modelAttributeValue, attribute.QualifierValues );
                         }
 
                         // mass update the value for the Attribute in the Analytics table records 
@@ -678,7 +686,7 @@ UPDATE [{analyticsTableName}]
                     var personAttributeValues = attributeValuesQry.Distinct().ToList();
                     foreach ( var personAttributeValue in personAttributeValues )
                     {
-                        var formattedValue = attribute.FieldType.Field.FormatValue( null, personAttributeValue, attribute.QualifierValues, false );
+                        var formattedValue = attribute.FieldType.Field.FormatValue( personAttributeValue, attribute.ConfigurationValues, false );
 
                         // mass update any AnalyticsSourcePersonHistorical records that need to be marked as History for this Attribute's Value
                         var markAsHistorySQL = $@"
@@ -734,7 +742,7 @@ UPDATE [AnalyticsSourcePersonHistorical]
                     var personAttributeValues = attributeValuesQry.Distinct().ToList();
                     foreach ( var personAttributeValue in personAttributeValues )
                     {
-                        var formattedValue = attribute.FieldType.Field.FormatValue( null, personAttributeValue, attribute.QualifierValues, false );
+                        var formattedValue = attribute.FieldType.Field.FormatValue( personAttributeValue, attribute.ConfigurationValues, false );
 
                         // unformatted values over this length are filtered out. Prevent truncated string SQL errors here by checking the formatted value against the max length.
                         if ( formattedValue.Length > _maxAttributeValueLength )
@@ -1198,11 +1206,11 @@ WHERE asph.CurrentRowIndicator = 1 AND (
                         object attributeValue;
                         if ( UseFormatValueForUpdate( attribute ) )
                         {
-                            attributeValue = attribute.FieldType.Field.FormatValue( null, familyAttributeValue, attribute.QualifierValues, false );
+                            attributeValue = attribute.FieldType.Field.FormatValue( familyAttributeValue, attribute.ConfigurationValues, false );
                         }
                         else
                         {
-                            attributeValue = attribute.FieldType.Field.ValueAsFieldType( null, familyAttributeValue, attribute.QualifierValues );
+                            attributeValue = attribute.FieldType.Field.ValueAsFieldType( familyAttributeValue, attribute.QualifierValues );
                         }
 
                         // mass update any AnalyticsSourceFamilyHistorical records that need to be marked as History for this Attribute's Value
