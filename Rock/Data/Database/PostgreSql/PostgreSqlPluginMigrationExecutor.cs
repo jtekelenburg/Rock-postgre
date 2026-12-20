@@ -50,14 +50,24 @@ namespace Rock.Data.Database.PostgreSql
             using ( var transaction = connection.BeginTransaction( IsolationLevel.ReadCommitted ) )
             {
                 using ( var read = CreateCommand( transaction,
-                    "SELECT count(*) FROM " + table + " WHERE \"PluginAssemblyName\"=@assembly AND \"MigrationNumber\"=@number" ) )
+                    "SELECT \"MigrationName\" FROM " + table + " WHERE \"PluginAssemblyName\"=@assembly AND \"MigrationNumber\"=@number" ) )
                 {
                     Add( read, "assembly", DbType.String, assemblyName );
                     Add( read, "number", DbType.Int32, migrationNumber );
-                    long count = Convert.ToInt64( read.ExecuteScalar() );
-                    if ( count > 1 )
-                        throw new InvalidOperationException( "Duplicate plug-in migration history; reconcile imported records before continuing." );
-                    if ( count == 1 )
+                    bool applied = false;
+                    using ( var reader = read.ExecuteReader() )
+                    {
+                        if ( reader.Read() )
+                        {
+                            var storedName = reader.IsDBNull( 0 ) ? null : reader.GetString( 0 );
+                            if ( reader.Read() )
+                                throw new InvalidOperationException( "Duplicate plug-in migration history; reconcile imported records before continuing." );
+                            if ( !string.Equals( storedName, migrationName, StringComparison.Ordinal ) )
+                                throw new InvalidOperationException( "Plug-in migration history name mismatch; reconcile imported records before continuing." );
+                            applied = true;
+                        }
+                    }
+                    if ( applied )
                     {
                         transaction.Commit();
                         return false;
