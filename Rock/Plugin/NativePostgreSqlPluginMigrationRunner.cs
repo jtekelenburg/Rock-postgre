@@ -50,16 +50,18 @@ namespace Rock.Plugin
                     if ( !migrationType.IsDefined( typeof( NativePostgreSqlMigrationAttribute ), false ) )
                         throw new NotSupportedException( "Pending plug-in migration has not been reviewed for native PostgreSQL: " + migrationType.FullName );
 
-                    var migration = ( Migration ) Activator.CreateInstance( migrationType );
-                    migration.BindPostgreSql( connection, transaction );
-                    try
+                    using ( MigrationExecutionScope.Begin( migrationType.FullName ) )
                     {
-                        using ( MigrationExecutionScope.Begin( migrationType.FullName ) )
+                        var migration = ( Migration ) Activator.CreateInstance( migrationType );
+                        migration.BindPostgreSql( connection, transaction );
+                        try
+                        {
                             migration.Up();
-                    }
-                    finally
-                    {
-                        migration.UnbindPostgreSql();
+                        }
+                        finally
+                        {
+                            migration.UnbindPostgreSql();
+                        }
                     }
                 }, lockTimeout );
         }
