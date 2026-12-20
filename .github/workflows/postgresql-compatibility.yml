@@ -12,6 +12,7 @@ on:
       - 'Rock/Drawing/**'
       - 'Rock/CheckIn/v2/Labels/Renderers/**'
       - 'Rock.Tests/Drawing/**'
+      - 'Rock/Plugin/**'
       - 'Rock/Data/Migration.cs'
       - 'Rock/Data/SqlMigrationRunner*.cs'
       - 'Rock.Tests/Data/SqlMigrations/**'

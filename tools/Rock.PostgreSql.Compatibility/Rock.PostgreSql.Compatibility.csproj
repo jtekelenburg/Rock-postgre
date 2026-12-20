@@ -51,4 +51,7 @@
     <Compile Include="../../Rock/Data/Database/RockDatabaseConnectionInfo.cs" Link="Schema/RockDatabaseConnectionInfo.cs" />
     <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlPluginMigrationExecutor.cs" Link="Schema/PostgreSqlPluginMigrationExecutor.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <Compile Include="../../Rock/Data/Database/PostgreSql/PostgreSqlPluginMigrationSqlGenerator.cs" Link="Schema/PostgreSqlPluginMigrationSqlGenerator.cs" />
+  </ItemGroup>
 </Project>

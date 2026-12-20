@@ -19,6 +19,7 @@ using System.Collections.Generic;
 using System.Data;
 using System.Data.Common;
 using Rock.Data.Database;
+using Rock.Data.Database.PostgreSql;
 using System.Data.Entity.Migrations.Builders;
 using System.Data.Entity.Migrations.Model;
 using System.Data.Entity.Migrations.Sql;
@@ -159,12 +160,19 @@ namespace Rock.Plugin
         private void RejectLegacySqlOnPostgreSql()
         {
             if ( _postgreSqlConnection != null )
-                throw new NotSupportedException( "Legacy plug-in SQL and EF6 DDL helpers require explicit PostgreSQL conversion. Use PostgreSql() or PostgreSqlScalar() in a reviewed migration." );
+                throw new NotSupportedException( "Legacy plug-in SQL requires explicit PostgreSQL conversion. Use PostgreSql() or PostgreSqlScalar() in a reviewed migration." );
         }
 
-        private void ExecuteLegacyMigration( DbMigration migration )
+        private void ExecuteStructuredMigration( DbMigration migration )
         {
-            RejectLegacySqlOnPostgreSql();
+            if ( _postgreSqlConnection != null )
+            {
+                var operations = PostgreSqlPluginMigrationSqlGenerator.ReadOperations( migration );
+                var statements = new PostgreSqlPluginMigrationSqlGenerator().Generate( operations );
+                foreach ( var statement in statements )
+                    PostgreSql( statement );
+                return;
+            }
             Sql( migration.GetMigrationSql( SqlConnection ) );
         }
 
@@ -224,7 +232,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             var table = dbMigration.CreateTable( name, columnsAction, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
             return table;
         }
 
@@ -239,7 +247,7 @@ namespace Rock.Plugin
         {
             var dbMigration = new DbMigration();
             dbMigration.CreateTable( name, columnsAction, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -253,7 +261,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.AddColumn( table, name, columnAction, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -271,7 +279,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.AddPrimaryKey( table, columns, name, clustered, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -311,7 +319,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.AddForeignKey( dependentTable, dependentColumns, principalTable, principalColumns, cascadeDelete, name, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -359,7 +367,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.CreateIndex( table, columns, unique, name, clustered, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -390,7 +398,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropColumn( table, name, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -403,7 +411,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropIndex( table, name, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -416,7 +424,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropIndex( table, columns, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -428,7 +436,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropPrimaryKey( table, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -443,7 +451,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropForeignKey( dependentTable, dependentColumns, principalTable, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
@@ -468,7 +476,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropTable( name, anonymousArguments );
-            ExecuteLegacyMigration( dbMigration );
+            ExecuteStructuredMigration( dbMigration );
         }
 
         /// <summary>
