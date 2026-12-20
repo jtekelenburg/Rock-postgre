@@ -85,6 +85,35 @@ namespace Rock.PostgreSql.Compatibility
         }
 
         [TestMethod]
+        public void ConflictingHistoryNameFailsBeforeRunningMigration()
+        {
+            Assert.IsTrue(Apply("Example.Plugin", 1, "Create", tx => { }));
+            bool ran = false;
+            var error = Assert.ThrowsException<InvalidOperationException>(() =>
+                Apply("Example.Plugin", 1, "create", tx => ran = true));
+            StringAssert.Contains(error.Message, "name mismatch");
+            Assert.IsFalse(ran);
+            Assert.AreEqual(1L, (long)Execute("SELECT count(*) FROM " + _schema + ".\"PluginMigration\""));
+            Assert.IsFalse(Apply("Example.Plugin", 1, "Create", tx => ran = true));
+            Assert.IsFalse(ran);
+        }
+
+        [TestMethod]
+        public void DuplicateImportedHistoryFailsBeforeRunningMigration()
+        {
+            Assert.IsTrue(Apply("Example.Plugin", 1, "Create", tx => { }));
+            Execute("INSERT INTO " + _schema + ".\"PluginMigration\" "
+                + "(\"Guid\", \"PluginAssemblyName\", \"MigrationNumber\", \"MigrationName\") "
+                + "VALUES ('" + Guid.NewGuid() + "', 'Example.Plugin', 1, 'Create')");
+            bool ran = false;
+            var error = Assert.ThrowsException<InvalidOperationException>(() =>
+                Apply("Example.Plugin", 1, "Create", tx => ran = true));
+            StringAssert.Contains(error.Message, "Duplicate");
+            Assert.IsFalse(ran);
+            Assert.AreEqual(2L, (long)Execute("SELECT count(*) FROM " + _schema + ".\"PluginMigration\""));
+        }
+
+        [TestMethod]
         public void MigrationFailureRollsBackDdlAndHistory()
         {
             Assert.ThrowsException<InvalidOperationException>(() => Apply("Example.Plugin", 1, "Failure", tx =>
