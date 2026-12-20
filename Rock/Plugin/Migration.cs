@@ -17,6 +17,8 @@
 using System;
 using System.Collections.Generic;
 using System.Data;
+using System.Data.Common;
+using Rock.Data.Database;
 using System.Data.Entity.Migrations.Builders;
 using System.Data.Entity.Migrations.Model;
 using System.Data.Entity.Migrations.Sql;
@@ -78,12 +80,101 @@ namespace Rock.Plugin
         }
         private Rock.Data.MigrationHelper _migrationHelper = null;
 
+        private DbConnection _postgreSqlConnection;
+        private DbTransaction _postgreSqlTransaction;
+
+        /// <summary>The database engine for the current migration execution.</summary>
+        protected RockDatabaseType DatabaseType
+        {
+            get
+            {
+                if ( _postgreSqlConnection != null && SqlConnection == null && SqlTransaction == null )
+                    return RockDatabaseType.PostgreSql;
+                if ( _postgreSqlConnection == null && SqlConnection != null )
+                    return RockDatabaseType.SqlServer;
+                throw new InvalidOperationException( "Migration requires a single bound database connection." );
+            }
+        }
+
+        /// <summary>True for an explicitly bound native PostgreSQL migration.</summary>
+        protected bool IsPostgreSql => DatabaseType == RockDatabaseType.PostgreSql;
+
+        /// <summary>True for the existing SQL Server migration path.</summary>
+        protected bool IsSqlServer => DatabaseType == RockDatabaseType.SqlServer;
+
+        internal void BindPostgreSql( DbConnection connection, DbTransaction transaction )
+        {
+            if ( connection == null ) throw new ArgumentNullException( nameof( connection ) );
+            if ( transaction == null ) throw new ArgumentNullException( nameof( transaction ) );
+            if ( _postgreSqlConnection != null || SqlConnection != null || SqlTransaction != null )
+                throw new InvalidOperationException( "Migration is already bound." );
+            if ( RockDatabaseConnectionInfo.Detect( connection ) != RockDatabaseType.PostgreSql
+                || connection.State != ConnectionState.Open || transaction.Connection != connection )
+                throw new InvalidOperationException( "An open Npgsql connection and its active transaction are required." );
+            _postgreSqlConnection = connection;
+            _postgreSqlTransaction = transaction;
+        }
+
+        internal void UnbindPostgreSql()
+        {
+            _postgreSqlTransaction = null;
+            _postgreSqlConnection = null;
+        }
+
+        /// <summary>Executes reviewed SQL Server SQL only on the SQL Server path.</summary>
+        protected void SqlServer( string sql )
+        {
+            if ( IsSqlServer ) Sql( sql );
+        }
+
+        /// <summary>Executes reviewed PostgreSQL SQL only on the native PostgreSQL path.</summary>
+        protected void PostgreSql( string sql )
+        {
+            if ( !IsPostgreSql ) return;
+            using ( var command = CreatePostgreSqlCommand( sql ) )
+                command.ExecuteNonQuery();
+        }
+
+        /// <summary>Executes an explicitly PostgreSQL scalar query. Call only on the PostgreSQL path.</summary>
+        protected object PostgreSqlScalar( string sql )
+        {
+            using ( var command = CreatePostgreSqlCommand( sql ) )
+                return command.ExecuteScalar();
+        }
+
+        private DbCommand CreatePostgreSqlCommand( string sql )
+        {
+            if ( !IsPostgreSql || _postgreSqlTransaction.Connection != _postgreSqlConnection )
+                throw new InvalidOperationException( "A bound PostgreSQL migration transaction is required." );
+            if ( string.IsNullOrWhiteSpace( sql ) )
+                throw new ArgumentException( "SQL is required.", nameof( sql ) );
+            var command = _postgreSqlConnection.CreateCommand();
+            command.Transaction = _postgreSqlTransaction;
+            command.CommandType = CommandType.Text;
+            command.CommandTimeout = 300;
+            command.CommandText = sql;
+            return command;
+        }
+
+        private void RejectLegacySqlOnPostgreSql()
+        {
+            if ( _postgreSqlConnection != null )
+                throw new NotSupportedException( "Legacy plug-in SQL and EF6 DDL helpers require explicit PostgreSQL conversion. Use PostgreSql() or PostgreSqlScalar() in a reviewed migration." );
+        }
+
+        private void ExecuteLegacyMigration( DbMigration migration )
+        {
+            RejectLegacySqlOnPostgreSql();
+            Sql( migration.GetMigrationSql( SqlConnection ) );
+        }
+
         /// <summary>
         /// Executes a sql statement
         /// </summary>
         /// <param name="sql">The SQL.</param>
         public void Sql( string sql )
         {
+            RejectLegacySqlOnPostgreSql();
             if ( SqlConnection != null || SqlTransaction != null )
             {
                 using ( SqlCommand sqlCommand = new SqlCommand( sql, SqlConnection, SqlTransaction ) )
@@ -104,6 +195,7 @@ namespace Rock.Plugin
         /// <param name="sql">The SQL.</param>
         public object SqlScalar( string sql )
         {
+            RejectLegacySqlOnPostgreSql();
             if ( SqlConnection != null || SqlTransaction != null )
             {
                 using ( SqlCommand sqlCommand = new SqlCommand( sql, SqlConnection, SqlTransaction ) )
@@ -132,7 +224,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             var table = dbMigration.CreateTable( name, columnsAction, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
             return table;
         }
 
@@ -147,7 +239,7 @@ namespace Rock.Plugin
         {
             var dbMigration = new DbMigration();
             dbMigration.CreateTable( name, columnsAction, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -161,7 +253,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.AddColumn( table, name, columnAction, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -179,7 +271,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.AddPrimaryKey( table, columns, name, clustered, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -219,7 +311,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.AddForeignKey( dependentTable, dependentColumns, principalTable, principalColumns, cascadeDelete, name, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -267,7 +359,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.CreateIndex( table, columns, unique, name, clustered, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -298,7 +390,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropColumn( table, name, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -311,7 +403,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropIndex( table, name, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -324,7 +416,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropIndex( table, columns, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -336,7 +428,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropPrimaryKey( table, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -351,7 +443,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropForeignKey( dependentTable, dependentColumns, principalTable, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
@@ -376,7 +468,7 @@ namespace Rock.Plugin
         {
             DbMigration dbMigration = new DbMigration();
             dbMigration.DropTable( name, anonymousArguments );
-            Sql( dbMigration.GetMigrationSql( SqlConnection ) );
+            ExecuteLegacyMigration( dbMigration );
         }
 
         /// <summary>
