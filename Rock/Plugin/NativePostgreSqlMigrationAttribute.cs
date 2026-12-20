@@ -23,7 +23,7 @@ namespace Rock.Plugin
     /// native PostgreSQL. This does not certify its entire plug-in.
     /// </summary>
     [AttributeUsage( AttributeTargets.Class, AllowMultiple = false, Inherited = false )]
-    public sealed class NativePostgreSqlMigrationAttribute : Attribute
+    public sealed class NativePostgreSqlMigrationAttribute : global::System.Attribute
     {
     }
 }
