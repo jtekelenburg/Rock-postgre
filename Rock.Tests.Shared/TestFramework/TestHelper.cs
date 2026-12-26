@@ -20,6 +20,7 @@ using System.Configuration;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 
 using Microsoft.Extensions.DependencyInjection;
 
@@ -67,6 +68,25 @@ namespace Rock.Tests.Shared.TestFramework
         }
 
         /// <summary>
+        /// Creates a scoped RockApp that uses a real database. Like every RockApp
+        /// made by this class, it captures bus messages and logged exceptions
+        /// instead of processing them.
+        /// </summary>
+        /// <remarks>
+        /// Tests that inherit from <c>DatabaseTestsBase</c> already run in such a
+        /// scope and can read it from <c>CurrentRockAppScope</c>. Only create
+        /// another one to change the services, such as removing a sink in the
+        /// tests of the feature it replaces.
+        /// </remarks>
+        /// <param name="connectionString">The connection string of the database.</param>
+        /// <param name="configureApp">A function to call to perform additional configuration of the services.</param>
+        /// <returns>An instance of <see cref="RockAppScope"/>.</returns>
+        internal static RockAppScope CreateScopedDatabaseRockApp( string connectionString, Action<ServiceCollection> configureApp = null )
+        {
+            return new RockAppScope( CreateRockApp( connectionString, configureApp ) );
+        }
+
+        /// <summary>
         /// Creates a new scoped RockApp instance with no database configuration.
         /// When the instance is no longer required the scope should be disposed.
         /// </summary>
@@ -96,22 +116,10 @@ namespace Rock.Tests.Shared.TestFramework
             var databaseConfigurationMock = new Mock<IDatabaseConfiguration>( MockBehavior.Loose );
             databaseConfigurationMock.Setup( m => m.IsDatabaseAvailable ).Returns( true );
 
-            // Register sinks that capture the side effects a unit test would
-            // otherwise fire against the shared mocked context: background
-            // exception logging and message bus publishing. With these in place
-            // the bus never tries to reach a real transport (so it never logs a
-            // "bus was not ready" exception) and any exception that is logged is
-            // captured here instead of being written to the mocked RockContext
-            // on a background thread.
-            var exceptionLogSink = new TestExceptionLogSink();
-            var busMessageSink = new TestBusMessageSink();
-
             var app = CreateRockApp( "Server=localhost\\MockInstance;Database=Rock", sc =>
             {
                 sc.AddSingleton( rockContextFactory );
                 sc.AddSingleton<IDatabaseConfiguration>( databaseConfigurationMock.Object );
-                sc.AddSingleton<IExceptionLogSink>( exceptionLogSink );
-                sc.AddSingleton<IBusMessageSink>( busMessageSink );
                 configureApp?.Invoke( sc );
             } );
 
@@ -179,6 +187,25 @@ namespace Rock.Tests.Shared.TestFramework
             sc.AddSingleton<IHtmlAllowListSanitizer, HtmlAllowListSanitizer>();
 
             sc.AddSingleton<IRockContextFactory, RockContextFactory>();
+
+            /*
+                12/26/26 - CLAUDE
+
+                Bus tasks and exception logging run on background threads that
+                nothing waits for. In unit tests they would use the mocked
+                context, and the bus would log a "bus was not ready" exception
+                because there is no transport. In integration tests they kept
+                using the database after their test had finished, so they could
+                change what a later test sees.
+
+                Test bus behavior in two parts: that the message was sent, with
+                RockAppScope.WaitForBusMessageAsync, and that the handler does
+                its job, by calling its Execute method directly.
+
+                Reason: Keep background work from outliving the test that started it.
+            */
+            sc.AddSingleton<IExceptionLogSink>( new TestExceptionLogSink() );
+            sc.AddSingleton<IBusMessageSink>( new TestBusMessageSink() );
 
             configureApp?.Invoke( sc );
 
@@ -343,8 +370,7 @@ namespace Rock.Tests.Shared.TestFramework
             /// so a test can assert on what was (or was not) logged.
             /// </summary>
             public IReadOnlyList<Exception> LoggedExceptions =>
-                ( App.GetService( typeof( IExceptionLogSink ) ) as TestExceptionLogSink )?.Exceptions
-                ?? ( IReadOnlyList<Exception> ) Array.Empty<Exception>();
+                GetRequiredSink<IExceptionLogSink, TestExceptionLogSink>().Exceptions;
 
             /// <summary>
             /// Gets a snapshot of the messages that were published, sent, or
@@ -353,8 +379,7 @@ namespace Rock.Tests.Shared.TestFramework
             /// transport, so a test can assert on what was published.
             /// </summary>
             public IReadOnlyList<object> PublishedBusMessages =>
-                ( App.GetService( typeof( IBusMessageSink ) ) as TestBusMessageSink )?.Messages
-                ?? ( IReadOnlyList<object> ) Array.Empty<object>();
+                GetRequiredSink<IBusMessageSink, TestBusMessageSink>().Messages;
 
             private readonly RockApp _previousApp;
 
@@ -377,6 +402,63 @@ namespace Rock.Tests.Shared.TestFramework
                 _previousTestOrgTimeZone = RockDateTime.TestOrgTimeZoneInfoOverride;
 
                 RockApp.Current = app;
+            }
+
+            /// <summary>
+            /// Gets a snapshot of the bus messages of one type that were captured
+            /// during this scope.
+            /// </summary>
+            /// <typeparam name="TMessage">The type of message to get.</typeparam>
+            /// <returns>The messages, in the order they were sent.</returns>
+            public IReadOnlyList<TMessage> GetBusMessages<TMessage>()
+            {
+                return PublishedBusMessages.OfType<TMessage>().ToList();
+            }
+
+            /// <summary>
+            /// Waits for a bus message to be captured. Some messages are sent from a
+            /// background thread after the transaction commits, such as those that
+            /// use <c>SendWhen</c>, so they can arrive shortly after the save returns.
+            /// </summary>
+            /// <typeparam name="TMessage">The type of message to wait for.</typeparam>
+            /// <param name="predicate">Identifies the message to wait for.</param>
+            /// <returns>The first matching message.</returns>
+            /// <exception cref="TimeoutException">No matching message was sent within 10 seconds.</exception>
+            public async Task<TMessage> WaitForBusMessageAsync<TMessage>( Func<TMessage, bool> predicate )
+                where TMessage : class
+            {
+                var stopwatch = Stopwatch.StartNew();
+
+                while ( true )
+                {
+                    var message = GetBusMessages<TMessage>().FirstOrDefault( predicate );
+
+                    if ( message != null )
+                    {
+                        return message;
+                    }
+
+                    if ( stopwatch.Elapsed.TotalSeconds > 10 )
+                    {
+                        throw new TimeoutException( $"No matching {typeof( TMessage ).FullName} was sent on the message bus." );
+                    }
+
+                    await Task.Delay( 20 );
+                }
+            }
+
+            /// <summary>
+            /// Gets a capture sink of this scope's RockApp.
+            /// </summary>
+            /// <typeparam name="TService">The type the sink is registered as.</typeparam>
+            /// <typeparam name="TSink">The type of the sink.</typeparam>
+            /// <returns>The sink.</returns>
+            /// <exception cref="InvalidOperationException">The RockApp does not capture. Without this check, a test that expects nothing to be captured would pass.</exception>
+            private TSink GetRequiredSink<TService, TSink>()
+                where TSink : class
+            {
+                return App.GetService( typeof( TService ) ) as TSink
+                    ?? throw new InvalidOperationException( $"The RockApp of this scope does not have a {typeof( TSink ).Name}." );
             }
 
             /// <summary>

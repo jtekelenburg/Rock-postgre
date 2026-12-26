@@ -55,50 +55,103 @@ public class PeoplePostItemTests : DatabaseTestsBase
     // Random so that a known key is never left behind in a database.
     private static readonly string ApiKey = Guid.NewGuid().ToString();
 
+    /// <summary>
+    /// The app that handles the requests of every test in the class.
+    /// </summary>
+    private static RockApp _requestApp;
+
+    /// <summary>
+    /// Sends requests to the Web API that every test in the class shares.
+    /// </summary>
+    private static HttpClient _client;
+
     private RockApp _originalApp;
     private RockHttpSimulator _simulator;
-    private HttpConfiguration _configuration;
-    private HttpClient _client;
 
     #region Setup
+
+    /// <summary>
+    /// Starts the Web API that every test in the class shares.
+    /// </summary>
+    /// <param name="context">The context of the first test that will be run.</param>
+    [ClassInitialize]
+    public static void StartWebApi( TestContext context )
+    {
+        /*
+            12/26/2026 - CLAUDE
+
+            The first request to a new Web API takes about 15 seconds, so the
+            tests share one.
+            Register() keeps the RockApp that is current when it is called, so
+            the app is shared too. This only works while every test in the class
+            uses the same database. An isolated test gets a new RockApp, and
+            requests would still use the old one.
+
+            Reason: A new Web API for each test was most of the time this class took.
+        */
+        var originalApp = RockApp.Current;
+
+        _requestApp = CreateRequestApp( originalApp );
+        RockApp.Current = _requestApp;
+
+        try
+        {
+            using var simulator = SimulateRequest();
+
+            var configuration = new HttpConfiguration();
+
+            /*
+                12/23/2026 - CLAUDE
+
+                The v1 routes use System.Web constraints that only work inside IIS,
+                so Register() throws when it gets to them. The filters, services and
+                formatters are all registered before that, and the v2 endpoints only
+                need the attribute routes.
+
+                Reason: Test the real request pipeline without IIS.
+            */
+            Assert.ThrowsExactly<InvalidOperationException>( () => Rock.Rest.WebApiConfig.Register( configuration ) );
+            configuration.MapHttpAttributeRoutes();
+            configuration.MessageHandlers.Insert( 0, new RequestSetupHandler( configuration ) );
+
+            _client = new HttpClient( new HttpServer( configuration ) );
+            _client.DefaultRequestHeaders.Add( "Authorization-Token", ApiKey );
+        }
+        finally
+        {
+            RockApp.Current = originalApp;
+        }
+    }
+
+    /// <summary>
+    /// Stops the shared Web API.
+    /// </summary>
+    [ClassCleanup]
+    public static void StopWebApi()
+    {
+        _client?.Dispose();
+        _client = null;
+        _requestApp = null;
+    }
 
     [TestInitialize]
     public void Initialize()
     {
         _originalApp = RockApp.Current;
 
-        RockApp.Current = CreateRequestApp( _originalApp );
+        RockApp.Current = _requestApp;
 
-        _simulator = new RockHttpSimulator( "/", AppDomain.CurrentDomain.BaseDirectory );
-        _simulator.SimulateRequest( new Uri( "http://localhost/" ) );
+        _simulator = SimulateRequest();
+        RequestSetupHandler.CurrentHttpContext = HttpContext.Current;
         Thread.CurrentPrincipal = new GenericPrincipal( new GenericIdentity( string.Empty ), null );
 
         AllowApiKey();
-
-        _configuration = new HttpConfiguration();
-
-        /*
-            12/23/2026 - CLAUDE
-
-            The v1 routes use System.Web constraints that only work inside IIS,
-            so Register() throws when it gets to them. The filters, services and
-            formatters are all registered before that, and the v2 endpoints only
-            need the attribute routes.
-
-            Reason: Test the real request pipeline without IIS.
-        */
-        Assert.ThrowsExactly<InvalidOperationException>( () => Rock.Rest.WebApiConfig.Register( _configuration ) );
-        _configuration.MapHttpAttributeRoutes();
-        _configuration.MessageHandlers.Insert( 0, new RequestSetupHandler( _configuration, HttpContext.Current ) );
-
-        _client = new HttpClient( new HttpServer( _configuration ) );
-        _client.DefaultRequestHeaders.Add( "Authorization-Token", ApiKey );
     }
 
     [TestCleanup]
     public void Cleanup()
     {
-        _client?.Dispose();
+        RequestSetupHandler.CurrentHttpContext = null;
         _simulator?.Dispose();
         RockApp.Current = _originalApp;
     }
@@ -240,6 +293,18 @@ public class PeoplePostItemTests : DatabaseTestsBase
     }
 
     /// <summary>
+    /// Sets up a simulated request, which also sets HttpContext.Current.
+    /// </summary>
+    /// <returns>The simulator, which must be disposed to end the request.</returns>
+    private static RockHttpSimulator SimulateRequest()
+    {
+        var simulator = new RockHttpSimulator( "/", AppDomain.CurrentDomain.BaseDirectory );
+        simulator.SimulateRequest( new Uri( "http://localhost/" ) );
+
+        return simulator;
+    }
+
+    /// <summary>
     /// Lets the API key find and create people.
     /// </summary>
     private static void AllowApiKey()
@@ -288,6 +353,8 @@ public class PeoplePostItemTests : DatabaseTestsBase
         services.AddSingleton( app.GetRequiredService<IHostingSettings>() );
         services.AddSingleton( app.GetRequiredService<IHtmlAllowListSanitizer>() );
         services.AddSingleton( app.GetRequiredService<IRockContextFactory>() );
+        services.AddSingleton( app.GetRequiredService<IBusMessageSink>() );
+        services.AddSingleton( app.GetRequiredService<IExceptionLogSink>() );
         services.AddSingleton<IRockRequestContextAccessor, RockRequestContextAccessor>();
         services.AddScoped<RockContext>();
 
@@ -303,20 +370,24 @@ public class PeoplePostItemTests : DatabaseTestsBase
     {
         private readonly HttpConfiguration _configuration;
 
-        // HttpContext.Current is lost after an await, so keep our own reference.
-        private readonly HttpContext _httpContext;
+        /// <summary>
+        /// The context of the current test. HttpContext.Current is lost after an
+        /// await, so keep our own reference.
+        /// </summary>
+        public static HttpContext CurrentHttpContext { get; set; }
 
-        public RequestSetupHandler( HttpConfiguration configuration, HttpContext httpContext )
+        public RequestSetupHandler( HttpConfiguration configuration )
         {
             _configuration = configuration;
-            _httpContext = httpContext;
         }
 
         /// <inheritdoc/>
         protected override async Task<HttpResponseMessage> SendAsync( HttpRequestMessage request, CancellationToken cancellationToken )
         {
             request.SetRouteData( _configuration.Routes.GetRouteData( request ) );
-            RockRequestContext.AttachToCurrentRequest( _httpContext );
+
+            var httpContext = CurrentHttpContext;
+            RockRequestContext.AttachToCurrentRequest( httpContext );
 
             try
             {
@@ -324,7 +395,7 @@ public class PeoplePostItemTests : DatabaseTestsBase
             }
             finally
             {
-                RockRequestContext.DetachFromCurrentRequest( _httpContext );
+                RockRequestContext.DetachFromCurrentRequest( httpContext );
             }
         }
     }

@@ -155,17 +155,16 @@ namespace Rock.Tests.Integration.TestFramework.Database
                     MultipleActiveResultSets = true
                 };
 
-                TestHelper.ConfigureRockApp( csb.ConnectionString );
+                using ( TestHelper.CreateScopedDatabaseRockApp( csb.ConnectionString ) )
+                {
+                    MigrateDatabase( csb.ConnectionString );
 
-                MigrateDatabase( csb.ConnectionString );
+                    PrepareMigratedDatabase();
 
-                PrepareMigratedDatabase();
+                    TestSampleDataLoader.Load();
 
-                TestSampleDataLoader.Load();
-
-                await CleanupDatabaseAsync( connection, dbName );
-
-                TestHelper.ConfigureRockApp( null );
+                    await CleanupDatabaseAsync( connection, dbName );
+                }
             }
         }
 

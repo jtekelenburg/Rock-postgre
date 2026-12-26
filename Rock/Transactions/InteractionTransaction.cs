@@ -197,6 +197,16 @@ namespace Rock.Transactions
         }
 
         /// <summary>
+        /// Clears the interactions that are waiting to be processed. This
+        /// should only be used during unit testing.
+        /// </summary>
+        internal static void ClearQueue()
+        {
+            while ( InteractionInfoQueue.TryDequeue( out _ ) )
+                ;
+        }
+
+        /// <summary>
         /// Execute method to write transaction to the database.
         /// </summary>
         public void Execute()

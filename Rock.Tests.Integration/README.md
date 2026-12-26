@@ -57,11 +57,28 @@ docker images rockrms/tests-integration
 docker rmi rockrms/tests-integration:<tag>
 ```
 
-By default, each test suite (C# class) will get a new database instance for all tests contained in that suite.
-Usually this is sufficient as those tests are generally related and expect the same test data.
-When that is not the case and your individual tests each require a clean environment, you can apply the `[IsolatedDatabase]` attribute to the test method for whichever tests want a clean environment. You can also put that attribute on the class and each test will get a clean database.
+One container is used for the whole test run, with its database files in RAM.
+A SQL Server snapshot is taken when it starts, and the database is reverted to that snapshot whenever a clean one is needed.
+The container has been seen to use up to 3.1 GB, so make sure Docker has that much memory free.
 
-Whenever possible a test should put the database back the way it was found. This is not a hard requirement - for example, you don't need to hunt down any History records that might have been created. But if you change Ted's birth date for the test, change it back after the test finishes.
+By default, each test suite (C# class) will get a clean database for all tests contained in that suite.
+Usually this is sufficient as those tests are generally related and expect the same test data.
+When that is not the case and your individual tests each require a clean environment, you can apply the `[IsolatedTestDatabase]` attribute to the test method for whichever tests want a clean environment. You can also put that attribute on the class and each test will get a clean database.
+
+A test that writes to the database should have the `[IsolatedTestDatabase]` attribute. It then does not need to put anything back.
+An isolated test starts from the original database image, without anything the class added in `[ClassInitialize]`, so add the data it needs in `[TestInitialize]` instead.
+
+### Database settings
+These environment variables change how tests get a clean database. None of them are needed for a normal run.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `CONTAINER_SINGLE` | `true` | Set to `false` to start a new container for each class and each isolated test. This is slower. Use it to check whether a failure comes from reusing one container. |
+| `CONTAINER_TMPFS` | same as `CONTAINER_SINGLE` | Keeps the database files in RAM. Set to `false` if Docker is short on memory. |
+| `CONTAINER_SNAPSHOT_RESET` | `false` | With `CONTAINER_SINGLE=false`, isolated tests revert a snapshot instead of starting a new container. |
+| `CONTAINER_POOL_SIZE` | based on free memory | With `CONTAINER_SINGLE=false`, how many containers to run at once. |
+| `CONTAINER_TEST_SEQUENCE_LOG` | none | The path of a file to log each test, container start and revert to, in order. |
+| `CONTAINER_BACKGROUND_WORK_LOG` | none | The path of a file to log work that outlives its test to. This slows the run down. |
 
 ## Configuring Docker Desktop
 [Docker Desktop](https://www.docker.com/products/docker-desktop/) is simple to install on a Windows PC.
@@ -83,7 +100,7 @@ machine, over TLS if it is not on a trusted network. Each container also publish
 SQL Server on a randomly chosen port on the Docker host, and this machine has to be
 able to reach those ports directly - an SSH tunnel to the daemon alone is not enough.
 
-Set `CONTAINER_POOL_SIZE` when using a remote host. The pool otherwise sizes itself
+With `CONTAINER_SINGLE=false`, set `CONTAINER_POOL_SIZE` when using a remote host. The pool otherwise sizes itself
 from the memory of the machine running the tests, which is not the machine the
 containers run on.
 
@@ -102,7 +119,7 @@ To run or debug a test, simply right-click the class name and choose `Run Tests`
 
 ## Timings
 The very first run, meaning where it has to generate the database image, takes about 2 minutes, plus a one-time download of the sample data package.
-Once that image is created, it takes about 5 seconds to bring up a clean database.
+Once that image is created, the first test of a run waits about 20 seconds for the container and Entity Framework to start. After that, a clean database takes well under a second.
 
 # Designing Tests
 Many of these test rules are taken from the following best practices document prepared by Microsoft for MSTest:

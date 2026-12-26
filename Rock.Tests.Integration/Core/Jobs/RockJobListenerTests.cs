@@ -72,8 +72,9 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( expectedExceptionMessage, actualJob.LastStatusMessage );
             Assert.AreEqual( "Exception", actualJob.LastStatus );
 
-            var exceptions = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Where( els => els.Description == expectedExceptionMessage );
+            var exceptions = GetLoggedExceptions( expectedExceptionMessage );
             Assert.HasCount( 1, exceptions );
+            Assert.AreEqual( expectedExceptionMessage, exceptions[0].Message );
         }
 
         [TestMethod]
@@ -173,8 +174,11 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( $"One or more exceptions occurred. First Exception: {expectedExceptionMessage} 1", actualJob.LastStatusMessage );
             Assert.AreEqual( "Exception", actualJob.LastStatus );
 
-            var exceptions = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Where( els => els.Description.Contains( expectedExceptionMessage ) );
-            Assert.IsGreaterThan( 1, exceptions.Count() );
+            var exceptions = GetLoggedExceptions( expectedExceptionMessage );
+            Assert.HasCount( 1, exceptions );
+
+            var aggregateException = Assert.IsInstanceOfType<AggregateException>( exceptions[0] );
+            Assert.HasCount( 2, aggregateException.InnerExceptions );
         }
 
         [TestMethod]
@@ -189,8 +193,9 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( expectedExceptionMessage, actualJob.LastStatusMessage );
             Assert.AreEqual( "Exception", actualJob.LastStatus );
 
-            var exceptions = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Where( els => els.Description == expectedExceptionMessage );
+            var exceptions = GetLoggedExceptions( expectedExceptionMessage );
             Assert.HasCount( 1, exceptions );
+            Assert.AreEqual( expectedExceptionMessage, exceptions[0].Message );
         }
 
         [TestMethod]
@@ -207,7 +212,7 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( "Warning", actualJob.LastStatus );
 
             // Job warnings belong in the job status, not the Exception Log.
-            var exceptions = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Where( els => els.Description.Contains( expectedResultMessage ) );
+            var exceptions = GetLoggedExceptions( expectedResultMessage );
             Assert.HasCount( 0, exceptions );
         }
 
@@ -225,7 +230,7 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( "Warning", actualJob.LastStatus );
 
             // Job warnings belong in the job status, not the Exception Log.
-            var exceptions = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Where( els => els.Description.Contains( expectedResultMessage ) );
+            var exceptions = GetLoggedExceptions( expectedResultMessage );
             Assert.HasCount( 0, exceptions );
         }
 
@@ -243,7 +248,7 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( "Warning", actualJob.LastStatus );
 
             // Job warnings belong in the job status, not the Exception Log.
-            var exceptions = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Where( els => els.Description.Contains( expectedResultMessage ) );
+            var exceptions = GetLoggedExceptions( expectedResultMessage );
             Assert.HasCount( 0, exceptions );
         }
 
@@ -267,21 +272,20 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( "Exception", actualJob.LastStatus );
             Assert.AreEqual( exceptionMessage, actualJob.LastStatusMessage );
 
-            var exceptionLogQuery = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable();
-            Assert.HasCount( 0, exceptionLogQuery.Where( els => els.Description.Contains( warningMessage ) ) );
-            Assert.HasCount( 1, exceptionLogQuery.Where( els => els.Description == exceptionMessage ) );
+            Assert.HasCount( 0, GetLoggedExceptions( warningMessage ) );
+            Assert.HasCount( 1, GetLoggedExceptions( exceptionMessage ) );
         }
 
         [TestMethod]
         public async Task RockJobListenerShouldHandleSuccessCorrectly()
         {
             var expectedResultMessage = $"{Guid.NewGuid()} Rock Job Listener Success!";
-            var expectedExceptionsCount = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Count();
+            var expectedExceptionsCount = CurrentRockAppScope.LoggedExceptions.Count;
             var jobDataMapDictionary = GetJobDataMapDictionary( TestResultType.Success, expectedResultMessage );
 
             await RunJob( jobDataMapDictionary );
 
-            var actualExceptionsCount = new ExceptionLogService( RockApp.Current.CreateRockContext() ).Queryable().Count();
+            var actualExceptionsCount = CurrentRockAppScope.LoggedExceptions.Count;
 
             var actualJob = GetAddTestJob( jobDataMapDictionary );
 
@@ -289,6 +293,19 @@ namespace Rock.Tests.Integration.Core.Jobs
             Assert.AreEqual( "Success", actualJob.LastStatus );
 
             Assert.AreEqual( expectedExceptionsCount, actualExceptionsCount );
+        }
+
+        /// <summary>
+        /// Gets the exceptions sent to the Exception Log that have the message,
+        /// or have an inner exception with the message.
+        /// </summary>
+        /// <param name="message">The text to look for.</param>
+        /// <returns>The logged exceptions.</returns>
+        private static List<Exception> GetLoggedExceptions( string message )
+        {
+            return CurrentRockAppScope.LoggedExceptions
+                .Where( ex => ex.ToString().Contains( message ) )
+                .ToList();
         }
 
         private async Task RunJob( Dictionary<string, string> jobDataMapDictionary, JobNotificationStatus jobNotificationStatus = JobNotificationStatus.None )

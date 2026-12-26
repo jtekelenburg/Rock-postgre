@@ -29,6 +29,7 @@ using Rock.Tests.Integration.TestFramework.Database;
 namespace Rock.Tests.Integration.Core.Model
 {
     [TestClass]
+    [IsolatedTestDatabase]
     [DeploymentItem( @"TestData\", "TestData" )]
     public class BinaryFileTests : DatabaseTestsBase
     {
@@ -51,26 +52,6 @@ namespace Rock.Tests.Integration.Core.Model
                 { nameof( AddANewFileFromAStreamWithMaxWidthSet ), Guid.NewGuid() }
 #endif
             };
-        }
-
-        /// <summary>
-        /// Runs after each test in this class is executed.
-        /// Deletes the test data added to the database for each tests.
-        /// </summary>
-        [TestCleanup]
-        public void Cleanup()
-        {
-            using ( var rockContext = RockApp.Current.CreateRockContext() )
-            {
-                var guids = _fileGuids.Values.Select( v => $"'{v}'" ).JoinStrings( "," );
-
-                string sql = $@"
-                    DECLARE @binaryFileId INT = (SELECT [Id] FROM [BinaryFile] WHERE [Guid] IN ({guids}))
-                    DELETE FROM [BinaryFileData] WHERE [ID] = @binaryFileId
-                    DELETE FROM [BinaryFile] WHERE [ID] = @binaryFileId";
-
-                rockContext.Database.ExecuteSqlCommand( sql );
-            }
         }
 
         #endregion Setup
