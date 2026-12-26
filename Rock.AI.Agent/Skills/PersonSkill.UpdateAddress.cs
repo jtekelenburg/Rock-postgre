@@ -248,7 +248,11 @@ internal sealed partial class PersonSkill
 
         if ( isNewGroupLocation )
         {
+#if NET
+            groupLocation = rockContext.Set<GroupLocation>().CreateProxy();
+#else
             groupLocation = rockContext.Set<GroupLocation>().Create();
+#endif
             new GroupLocationService( rockContext ).Add( groupLocation );
 
             groupLocation.GroupId = person.PrimaryFamilyId.Value;

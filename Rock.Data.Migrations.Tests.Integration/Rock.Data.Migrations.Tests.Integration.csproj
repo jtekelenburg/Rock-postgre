@@ -2,8 +2,16 @@
 
   <PropertyGroup>
     <OutputType>Library</OutputType>
-    <TargetFramework>net472</TargetFramework>
+    <TargetFrameworks>net472;net10.0</TargetFrameworks>
     <IsPackable>False</IsPackable>
+
+    <!-- Run one target framework at a time, because each of them starts several
+         SQL Server containers. -->
+    <TestTfmsInParallel>false</TestTfmsInParallel>
+
+    <!-- Test runs leave copies of the output folder here. Without this, the build for one
+         target framework can use assemblies left behind by a test run for the other. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);TestResults\**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>
@@ -44,7 +52,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="System.Web" />
+    <Reference Condition="'$(TargetFramework)' == 'net472'" Include="System.Web" />
   </ItemGroup>
 
 </Project>

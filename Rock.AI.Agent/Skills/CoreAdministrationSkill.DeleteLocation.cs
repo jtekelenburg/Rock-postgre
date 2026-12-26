@@ -93,7 +93,9 @@ internal sealed partial class CoreAdministrationSkill
         // Location Detail block does after a delete.
         if ( isNamedLocation )
         {
+#if NETFRAMEWORK
             Rock.CheckIn.KioskDevice.Clear();
+#endif
         }
 
         return Success( $"The '{description}' location has been deleted." );

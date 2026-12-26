@@ -92,7 +92,11 @@ internal sealed partial class EventCalendarSkill
 
         if ( isNew )
         {
+#if NET
+            eventItem = rockContext.Set<EventItem>().CreateProxy();
+#else
             eventItem = rockContext.Set<EventItem>().Create();
+#endif
 
             if ( name.IsNullOrWhiteSpace() )
             {

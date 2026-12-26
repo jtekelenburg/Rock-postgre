@@ -106,7 +106,11 @@ internal sealed partial class PrayerSkill
         }
         else
         {
+#if NET
+            prayerRequest = rockContext.Set<PrayerRequest>().CreateProxy();
+#else
             prayerRequest = rockContext.Set<PrayerRequest>().Create();
+#endif
             new PrayerRequestService( rockContext ).Add( prayerRequest );
 
             prayerRequest.IsActive = true;

@@ -84,7 +84,11 @@ internal sealed partial class ConnectionSkill
         }
         else
         {
+#if NET
+            connectionRequest = rockContext.Set<ConnectionRequest>().CreateProxy();
+#else
             connectionRequest = rockContext.Set<ConnectionRequest>().Create();
+#endif
             connectionRequestService.Add( connectionRequest );
 
             var connectionOpportunity = helper.GetOptionalEntity<ConnectionOpportunity>( connectionOpportunityIdKey, checkSecurity: true );

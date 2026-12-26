@@ -81,7 +81,11 @@ internal sealed partial class CoreAdministrationSkill
         {
             // Created through the context so Entity Framework hands back a proxy. It
             // is not added until every check has passed.
+#if NET
+            job = rockContext.Set<Rock.Model.ServiceJob>().CreateProxy();
+#else
             job = rockContext.Set<Rock.Model.ServiceJob>().Create();
+#endif
 
             // The same defaults as the job detail screen. A new job is never a
             // system job, and there is no parameter that can make it one.

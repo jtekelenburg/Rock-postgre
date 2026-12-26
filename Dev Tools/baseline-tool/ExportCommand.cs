@@ -30,6 +30,8 @@ using Microsoft.SqlServer.Management.Common;
 using Microsoft.SqlServer.Management.Sdk.Sfc;
 using Microsoft.SqlServer.Management.Smo;
 
+using Index = Microsoft.SqlServer.Management.Smo.Index;
+
 namespace Rock.BaselineTool;
 
 /// <summary>

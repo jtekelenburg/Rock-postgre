@@ -119,6 +119,7 @@ public class ThrowingLookupFieldType : FieldType, IEntityFieldType
         throw new InvalidOperationException( $"Cannot find {value}." );
     }
 
+#if NETFRAMEWORK
     /// <inheritdoc/>
     public int? GetEditValueAsEntityId( System.Web.UI.Control control, Dictionary<string, ConfigurationValue> configurationValues )
     {
@@ -129,4 +130,5 @@ public class ThrowingLookupFieldType : FieldType, IEntityFieldType
     public void SetEditValueFromEntityId( System.Web.UI.Control control, Dictionary<string, ConfigurationValue> configurationValues, int? id )
     {
     }
+#endif
 }

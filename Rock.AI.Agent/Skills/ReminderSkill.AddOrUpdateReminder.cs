@@ -73,7 +73,11 @@ internal sealed partial class ReminderSkill
         }
         else
         {
+#if NET
+            reminder = rockContext.Set<Reminder>().CreateProxy();
+#else
             reminder = rockContext.Set<Reminder>().Create();
+#endif
             new ReminderService( rockContext ).Add( reminder );
 
             Model.Person person;

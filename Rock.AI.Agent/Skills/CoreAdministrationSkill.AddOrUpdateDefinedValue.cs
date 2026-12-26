@@ -124,7 +124,11 @@ internal sealed partial class CoreAdministrationSkill
 
             // Created through the context rather than with new, so Entity Framework
             // hands back a proxy and can track the navigation properties set later.
+#if NET
+            definedValue = rockContext.Set<Rock.Model.DefinedValue>().CreateProxy();
+#else
             definedValue = rockContext.Set<Rock.Model.DefinedValue>().Create();
+#endif
 
             definedValue.DefinedTypeId = definedType.Id;
             definedValue.DefinedType = definedType;

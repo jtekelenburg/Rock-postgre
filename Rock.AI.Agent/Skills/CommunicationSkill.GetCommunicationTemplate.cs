@@ -23,6 +23,12 @@ using Rock.Data;
 using Rock.SystemGuid;
 using Rock.Web.Cache;
 
+#if NET
+using CommunicationTemplateVersion = Rock.Enums.Communication.CommunicationTemplateVersion;
+#else
+using CommunicationTemplateVersion = Rock.Model.CommunicationTemplateVersion;
+#endif
+
 namespace Rock.AI.Agent.Skills;
 
 internal sealed partial class CommunicationSkill
@@ -95,7 +101,7 @@ internal sealed partial class CommunicationSkill
             Category = KeyNameResult.FromCache( category ),
             IsActive = template.IsActive,
             IsSystem = template.IsSystem,
-            IsNextGenTemplate = template.Version == Model.CommunicationTemplateVersion.Beta,
+            IsNextGenTemplate = template.Version == CommunicationTemplateVersion.Beta,
             Subject = template.Subject,
             FromName = template.FromName,
             FromEmail = template.FromEmail,

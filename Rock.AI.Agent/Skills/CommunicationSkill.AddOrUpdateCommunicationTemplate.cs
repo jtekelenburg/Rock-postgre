@@ -100,7 +100,11 @@ internal sealed partial class CommunicationSkill
 
             // Created through the context rather than with new, so Entity Framework
             // hands back a proxy and can track the navigation properties set later.
+#if NET
+            template = rockContext.Set<Model.CommunicationTemplate>().CreateProxy();
+#else
             template = rockContext.Set<Model.CommunicationTemplate>().Create();
+#endif
 
             // New templates are always NextGen. The version is set only here, never
             // on update, the same as the Communication Template Detail block.

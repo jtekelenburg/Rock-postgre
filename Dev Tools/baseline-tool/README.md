@@ -51,11 +51,11 @@ database with SqlClient and SMO.
      the build day, users, sessions, keys).
 
 ```bash
-dotnet run --project "Dev Tools/baseline-tool" -- verify --rockweb D:/source/Rock-19.7/RockWeb
-dotnet run --project "Dev Tools/baseline-tool" -- monitor --source D:/source/Rock-19.7 --rockweb D:/source/Rock-19.7/RockWeb
-dotnet run --project "Dev Tools/baseline-tool" -- cleanup --source D:/source/Rock-19.7 --rockweb D:/source/Rock-19.7/RockWeb
-dotnet run --project "Dev Tools/baseline-tool" -- export --rockweb D:/source/Rock-19.7/RockWeb
-dotnet run --project "Dev Tools/baseline-tool" -- package
+dotnet run --project "Dev Tools/baseline-tool" -f net472 -- verify --rockweb D:/source/Rock-19.7/RockWeb
+dotnet run --project "Dev Tools/baseline-tool" -f net472 -- monitor --source D:/source/Rock-19.7 --rockweb D:/source/Rock-19.7/RockWeb
+dotnet run --project "Dev Tools/baseline-tool" -f net472 -- cleanup --source D:/source/Rock-19.7 --rockweb D:/source/Rock-19.7/RockWeb
+dotnet run --project "Dev Tools/baseline-tool" -f net472 -- export --rockweb D:/source/Rock-19.7/RockWeb
+dotnet run --project "Dev Tools/baseline-tool" -f net472 -- package
 ```
 
 ## Commands

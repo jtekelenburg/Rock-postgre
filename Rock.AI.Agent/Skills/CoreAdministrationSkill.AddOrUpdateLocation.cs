@@ -222,7 +222,11 @@ internal sealed partial class CoreAdministrationSkill
 
             // Created through the context rather than with new, so Entity Framework
             // hands back a proxy and can track the navigation properties set later.
+#if NET
+            location = rockContext.Set<Rock.Model.Location>().CreateProxy();
+#else
             location = rockContext.Set<Rock.Model.Location>().Create();
+#endif
 
             location.IsActive = true;
 
@@ -415,7 +419,9 @@ internal sealed partial class CoreAdministrationSkill
 
         // Check-in kiosks cache their locations, so refresh them after every
         // save, as the Location Detail block does.
+#if NETFRAMEWORK
         Rock.CheckIn.KioskDevice.Clear();
+#endif
 
         var result = CreateLocationDetailResult( location, rockContext );
 
