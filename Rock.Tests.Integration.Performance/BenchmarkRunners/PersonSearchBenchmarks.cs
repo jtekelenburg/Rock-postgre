@@ -14,6 +14,7 @@
 // limitations under the License.
 // </copyright>
 //
+#if REVIEW_NETFRAMEWORK
 using System.Collections.Generic;
 
 using BenchmarkDotNet.Attributes;
@@ -95,3 +96,4 @@ namespace Rock.Tests.Performance.BenchmarkRunners
         }
     }
 }
+#endif
