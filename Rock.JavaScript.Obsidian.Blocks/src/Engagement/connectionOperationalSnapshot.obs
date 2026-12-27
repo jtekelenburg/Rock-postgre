@@ -23,22 +23,26 @@
                         <KpiContainer :columns="2" isDense isFlush>
                             <KpiCard title="Active"
                                      iconCssClass="ti ti-inbox"
+                                     :help="activeHelp"
                                      layout="compact"
                                      :value="currentMetricsKpis.active" />
 
                             <KpiCard title="Unassigned"
                                      iconCssClass="ti ti-user-question"
+                                     :help="unassignedHelp"
                                      layout="compact"
                                      :value="currentMetricsKpis.unassigned" />
 
                             <KpiCard title="Due Soon"
                                      iconCssClass="ti ti-clock-exclamation"
+                                     :help="dueSoonHelp"
                                      layout="compact"
                                      accent="warning"
                                      :value="currentMetricsKpis.dueSoon" />
 
                             <KpiCard title="Overdue"
                                      iconCssClass="ti ti-alert-triangle"
+                                     :help="overdueHelp"
                                      layout="compact"
                                      accent="danger"
                                      :value="currentMetricsKpis.overdue" />
@@ -87,7 +91,10 @@
                             </div>
                         </div>
 
-                        <KpiContainer :columns="2" isDense isFlush>
+                        <KpiContainer :columns="2"
+                                      isDense
+                                      isFlush
+                                      emptyDescription="No completed requests in this period.">
                             <KpiCard title="Timeliness"
                                      iconCssClass="ti ti-clock-check"
                                      :help="timelinessHelp"
@@ -337,6 +344,22 @@
 
     // #region Values
 
+    const activeHelp: KpiHelpSection[] = [
+        { text: "The total number of requests currently in an active state." }
+    ];
+
+    const unassignedHelp: KpiHelpSection[] = [
+        { text: "The number of active requests that do not currently have an assigned connector." }
+    ];
+
+    const dueSoonHelp: KpiHelpSection[] = [
+        { text: "The number of active requests that have reached their due soon date and are not yet overdue." }
+    ];
+
+    const overdueHelp: KpiHelpSection[] = [
+        { text: "The number of active requests that are past their due date." }
+    ];
+
     const timelinessHelp: KpiHelpSection[] = [
         { text: "The percentage of completed requests that were finished on or before their due date during this period." }
     ];
@@ -354,6 +377,7 @@
     ];
 
     const gridDataSource = ref<Promise<GridDataBag>>();
+    let connectorRows: ConnectorBag[] = [];
     const requestState = ref<RequestStateBag | null | undefined>(config.options?.requestState);
     const requestTimeline = ref<RequestTimelineBag | null | undefined>(config.options?.requestTimeline);
     const completionMetrics = ref<CompletionMetricsBag | null | undefined>(config.options?.completionMetrics);
@@ -618,6 +642,7 @@
         });
 
         if (result.isSuccess && result.data) {
+            connectorRows = (result.data.rows ?? []) as ConnectorBag[];
             return result.data;
         }
         else {
@@ -671,7 +696,15 @@
 
     // #region Event Handlers
 
-    function onConnectorRowClicked(personIdKey: string): void {
+    function onConnectorRowClicked(key: string): void {
+        // The row key is the connector's primary alias key; the Connections
+        // Hub takes the person key.
+        const personIdKey = connectorRows.find(r => r.idKey === key)?.person?.idKey ?? "";
+
+        if (!personIdKey) {
+            return;
+        }
+
         const connectionsHubUrl = config.navigationUrls?.["ConnectionsHub"]?.replace("((Key))", personIdKey).replace("((ConnectionOpportunityKey))", selectedOpportunityIdKeyOrEmptyString.value);
         if (connectionsHubUrl) {
             window.location.href = connectionsHubUrl;

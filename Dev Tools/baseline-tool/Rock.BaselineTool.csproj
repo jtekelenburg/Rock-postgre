@@ -21,7 +21,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net472</TargetFramework>
+    <TargetFrameworks>net472;net10.0</TargetFrameworks>
     <RootNamespace>Rock.BaselineTool</RootNamespace>
     <AssemblyName>Rock.BaselineTool</AssemblyName>
     <LangVersion>latest</LangVersion>
@@ -41,7 +41,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <InternalsVisibleTo Include="Rock.Tests.Integration" />
+    <InternalsVisibleTo Include="Rock.Data.Migrations.Tests.Integration" />
   </ItemGroup>
 
 </Project>

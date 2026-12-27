@@ -493,9 +493,15 @@ mu_deletion_info() {
 # merged into deleted when a recorded kept deletion (MU_DELETIONS) covers that
 # exact change, and lists them in $1/kept-deleted (mu_deletion_info lines).
 mu_keep_recorded_deletions() {
-  local dir=$1 f stages info
+  local dir=$1 f stages info conflicted
   : > "$dir/kept-deleted"
-  git diff --name-only --diff-filter=U | while IFS= read -r f; do
+  # The list is read before the loop on purpose. Piped straight into the
+  # loop, git diff is still running while the loop changes the index, and it
+  # can hold index.lock while it refreshes the index on its way out, so the
+  # git commands in the loop fail now and then on big merges.
+  conflicted=$(git diff --name-only --diff-filter=U)
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
     stages=$(git ls-files -u -- "$f" | awk '{print $3}' | sort -u | tr -d '\n')
     [ "$stages" = "13" ] || continue
     info=$(mu_deletion_info "$f")
@@ -503,7 +509,7 @@ mu_keep_recorded_deletions() {
     git rm -q --cached -- "$f" > /dev/null
     rm -f -- "$f"
     printf '%s\n' "$info" >> "$dir/kept-deleted"
-  done
+  done <<< "$conflicted"
 }
 
 # Says where the kept deletion with id $1 came from.
@@ -563,11 +569,20 @@ mu_can_propose() {
   [ -z "$(printf '%s\n' "$content" | grep -vxF -f <(cut -f2 "$1/merge-rr" 2> /dev/null) || true)" ]
 }
 
+# Saved with every failed AI proposal. A failed proposal isn't tried again, so
+# that a conflict Claude can't resolve doesn't cost a run on every check. When
+# a fix to the `propose` job means the earlier failures deserve another try,
+# raise this: failures saved with a lower number are then proposed again, once.
+#   2: dispatched runs (started by `check` after a push) were refused because
+#      their actor is github-actions[bot].
+MU_AI_PROPOSER_VERSION=2
+
 # Prints "<pr> <status>" for the proposal that covers conflict key $1, if
 # any: one queued earlier in this run ("queued"), or one saved on the
 # rerere-cache branch ("pending", waiting for approval, or "failed": Claude
 # couldn't propose one). A proposal on a closed PR doesn't count, so the
-# conflict is proposed again for an open one.
+# conflict is proposed again for an open one. Neither does a failure recorded
+# by an older MU_AI_PROPOSER_VERSION, so it gets one more try.
 mu_find_proposal() {
   local key=$1 file pr status
   if [ -f "$RUNNER_TEMP/propose-keys" ]; then
@@ -582,6 +597,9 @@ mu_find_proposal() {
     [ "$(jq -r '.key // empty' "$file")" = "$key" ] || continue
     pr=$(jq -r '.pr' "$file")
     status=$(jq -r '.status // empty' "$file")
+    if [ "$status" = "failed" ] && [ "$(jq -r '.version // 1' "$file")" -lt "$MU_AI_PROPOSER_VERSION" ]; then
+      continue
+    fi
     if [ "$(gh pr view "$pr" -R "$GITHUB_REPOSITORY" --json state -q .state 2> /dev/null)" = "OPEN" ]; then
       echo "$pr ${status:-pending}"
       return 0
@@ -1284,7 +1302,7 @@ mu_render_check_comment() {
 # Re-runs merge commit $1 and records how each conflict in it was resolved.
 # Works like git's contrib/rerere-train.sh.
 mu_train() {
-  local m=$1 recording pr now
+  local m=$1 recording pr now conflicted f
   # Skip clean merges cheaply, without touching the working files.
   if git merge-tree --write-tree --no-messages "$m^1" "$m^2" > /dev/null 2>&1; then
     return 0
@@ -1294,7 +1312,10 @@ mu_train() {
   git clean -fdq
   git merge --no-ff --no-commit "$m^2" > /dev/null 2>&1 || true
 
-  git diff --name-only --diff-filter=U | while IFS= read -r f; do
+  # Read before the loop, not piped into it: see mu_keep_recorded_deletions.
+  conflicted=$(git diff --name-only --diff-filter=U)
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
     # Deleted as the resolution: rerere can't record that. When the branch
     # merged into had deleted it, that's a kept deletion (see the top of this
     # file), recorded in MU_DELETIONS instead.
@@ -1313,7 +1334,7 @@ mu_train() {
       git rerere forget -- "$f"
     fi
     git checkout -q "$m" -- "$f"
-  done
+  done <<< "$conflicted"
 
   # MERGE_RR lists "<recording id><TAB><path>" for each conflict rerere is
   # about to record.

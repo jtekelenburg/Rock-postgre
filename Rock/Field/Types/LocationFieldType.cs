@@ -169,9 +169,15 @@ namespace Rock.Field.Types
             }
             else if ( publicValue.IsNotNullOrWhiteSpace() )
             {
+#if REVIEW_NETFRAMEWORK
                 if ( publicValue.Contains( "POINT" ) || publicValue.Contains( "POLYGON" ) )
                 {
                     DbGeography geoPoint = DbGeography.FromText( publicValue.FromJsonOrNull<string>() );
+#else
+                if ( publicValue.Contains( "POINT" ) )
+                {
+                    var geoPoint = new NetTopologySuite.IO.WKTReader().Read( publicValue.FromJsonOrNull<string>() ) as NetTopologySuite.Geometries.Point;
+#endif
                     var location = new LocationService( RockApp.Current.CreateRockContext() ).GetByGeoPoint( geoPoint );
                     return location.Guid.ToString();
                 }
@@ -546,21 +552,6 @@ namespace Rock.Field.Types
                     }
                 }
             }
-        }
-
-        /// <summary>
-        /// Returns the field's current value(s)
-        /// </summary>
-        /// <param name="parentControl">The parent control.</param>
-        /// <param name="value">Information about the value</param>
-        /// <param name="configurationValues">The configuration values.</param>
-        /// <param name="condensed">Flag indicating if the value should be condensed (i.e. for use in a grid column)</param>
-        /// <returns></returns>
-        public override string FormatValue( Control parentControl, string value, Dictionary<string, ConfigurationValue> configurationValues, bool condensed )
-        {
-            return !condensed
-                ? GetTextValue( value, configurationValues.ToDictionary( cv => cv.Key, cv => cv.Value.Value ) )
-                : GetCondensedTextValue( value, configurationValues.ToDictionary( cv => cv.Key, cv => cv.Value.Value ) );
         }
 
         /// <summary>

@@ -16,6 +16,7 @@
 //
 using System.Linq;
 
+using Rock.Model;
 using Rock.Security;
 
 namespace Rock.Data.Migrations;
@@ -367,11 +368,13 @@ When displaying data, make a pleasant UX using markdown:
     /// </summary>
     private void RegisterEntityTypes_Up()
     {
-        RockMigrationHelper.AddOrUpdateEntityType(
+        RockMigrationHelper.UpdateEntityType(
             "Rock.AI.Agent.Skills.WorkflowBuilderSkill",
-            WorkflowBuilderSkillEntityTypeGuid,
+            "Workflow Builder Skill",
+            "Rock.AI.Agent.Skills.WorkflowBuilderSkill, Rock.AI.Agent, Version=20.0.12.0, Culture=neutral, PublicKeyToken=null",
             false,
-            false );
+            false,
+            WorkflowBuilderSkillEntityTypeGuid );
 
         RockMigrationHelper.AddOrUpdateEntityType(
             "Rock.AI.Agent.Skills.CoreAdministrationSkill",
@@ -403,11 +406,13 @@ When displaying data, make a pleasant UX using markdown:
             false,
             false );
 
-        RockMigrationHelper.AddOrUpdateEntityType(
+        RockMigrationHelper.UpdateEntityType(
             "Rock.AI.Agent.Skills.ReportingSkill",
-            ReportingSkillEntityTypeGuid,
+            "Reporting Skill",
+            "Rock.AI.Agent.Skills.ReportingSkill, Rock.AI.Agent, Version=20.0.12.0, Culture=neutral, PublicKeyToken=null",
             false,
-            false );
+            false,
+            ReportingSkillEntityTypeGuid );
 
         RockMigrationHelper.AddOrUpdateEntityType(
             "Rock.AI.Agent.Skills.NoteSkill",
@@ -683,7 +688,7 @@ END" );
                 Authorization.VIEW,
                 true,
                 SystemGuid.Group.GROUP_ADMINISTRATORS,
-                ( int ) Model.SpecialRole.None,
+                ( int ) SpecialRole.None,
                 "29BD4B02-F9D2-4305-9FFA-7F1A8590E660" );
 
             RockMigrationHelper.AddSecurityAuthForAIAgent(
@@ -692,7 +697,7 @@ END" );
                 Authorization.VIEW,
                 false,
                 null,
-                ( int ) Model.SpecialRole.AllUsers,
+                ( int ) SpecialRole.AllUsers,
                 "4A3F221E-E4B1-4DC1-B7EB-5BDABAD5A8FE" );
         }
 
@@ -748,7 +753,7 @@ END" );
             Authorization.VIEW,
             true,
             SystemGuid.Group.GROUP_ADMINISTRATORS,
-            ( int ) Model.SpecialRole.None,
+            ( int ) SpecialRole.None,
             "4FB792F5-0446-4675-9C9B-1EBEEA04B81F" );
 
         RockMigrationHelper.AddSecurityAuthForAIAgent(
@@ -757,7 +762,7 @@ END" );
             Authorization.VIEW,
             false,
             null,
-            ( int ) Model.SpecialRole.AllUsers,
+            ( int ) SpecialRole.AllUsers,
             "5F0C05F4-9302-45F7-94CC-9E1DD042D959" );
     }
 
@@ -1089,7 +1094,7 @@ END" );
             Authorization.VIEW,
             true,
             SystemGuid.Group.GROUP_ADMINISTRATORS,
-            ( int ) Model.SpecialRole.None,
+            ( int ) SpecialRole.None,
             allowAuthGuid );
 
         RockMigrationHelper.AddSecurityAuthForAISkill(
@@ -1098,7 +1103,7 @@ END" );
             Authorization.VIEW,
             false,
             null,
-            ( int ) Model.SpecialRole.AllUsers,
+            ( int ) SpecialRole.AllUsers,
             denyAuthGuid );
     }
 

@@ -14,6 +14,8 @@
 // limitations under the License.
 // </copyright>
 //
+#if REVIEW_NETFRAMEWORK
+// Rock.Rest.Swagger and Swashbuckle are only built for WebForms.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -68,6 +70,25 @@ namespace Rock.Tests.Rest
         #endregion
 
         [TestMethod]
+        [DataRow( typeof( PhoneNumber ), "FullNumber", "Number" )]
+        [DataRow( typeof( GroupMember ), "GroupTypeId", "GroupId" )]
+        public void EntitySchema_DoesNotRequirePropertiesOnlyRockMaySet( Type type, string rockProperty, string clientProperty )
+        {
+            var required = GetTypeSchema( type ).required;
+
+            Assert.IsFalse( required.Contains( rockProperty, StringComparer.OrdinalIgnoreCase ) );
+            Assert.IsTrue( required.Contains( clientProperty, StringComparer.OrdinalIgnoreCase ) );
+        }
+
+        [TestMethod]
+        public void EntitySchema_OmitsRequiredListWhenNothingIsRequired()
+        {
+            // The template is the only property a registrant marks as required,
+            // and an empty list is not valid in an OpenAPI 2.0 document.
+            Assert.IsNull( GetTypeSchema( typeof( RegistrationRegistrant ) ).required );
+        }
+
+        [TestMethod]
         public void EnumSchema_HasNamesInValueOrder()
         {
             var schema = GetPropertySchema( nameof( SampleBag.Sample ) );
@@ -111,19 +132,31 @@ namespace Rock.Tests.Rest
             var schema = GetPropertySchema( nameof( SampleBag.Sample ) );
             var json = JsonConvert.SerializeObject( schema, ApiPickerJsonMediaTypeFormatter.CreateV2Formatter().SerializerSettings );
 
-            StringAssert.Contains( json, "\"x-enumNames\":[\"First\",\"Second\",\"Third\"]" );
-            StringAssert.Contains( json, "\"enum\":[0,5,9]" );
+            Assert.Contains( "\"x-enumNames\":[\"First\",\"Second\",\"Third\"]", json );
+            Assert.Contains( "\"enum\":[0,5,9]", json );
         }
 
         #region Support Methods
 
         /// <summary>
-        /// Builds the schema for <see cref="SampleBag"/> the same way the v2
-        /// document does and returns the inline schema of one property.
+        /// Gets the inline schema of one property of <see cref="SampleBag"/>.
         /// </summary>
         /// <param name="propertyName">The property whose schema is returned.</param>
         /// <returns>The property schema.</returns>
         private static Schema GetPropertySchema( string propertyName )
+        {
+            return GetTypeSchema( typeof( SampleBag ) )
+                .properties
+                .First( p => p.Key.Equals( propertyName, StringComparison.OrdinalIgnoreCase ) )
+                .Value;
+        }
+
+        /// <summary>
+        /// Builds the schema for a type the same way the v2 document does.
+        /// </summary>
+        /// <param name="type">The type to describe.</param>
+        /// <returns>The type schema.</returns>
+        private static Schema GetTypeSchema( Type type )
         {
             var registry = new SchemaRegistry(
                 ApiPickerJsonMediaTypeFormatter.CreateV2Formatter().SerializerSettings,
@@ -136,11 +169,9 @@ namespace Rock.Tests.Rest
                 false,
                 true );
 
-            registry.GetOrRegister( typeof( SampleBag ) );
+            registry.GetOrRegister( type );
 
-            var bagSchema = registry.Definitions[typeof( SampleBag ).FullName];
-
-            return bagSchema.properties.First( p => p.Key.Equals( propertyName, StringComparison.OrdinalIgnoreCase ) ).Value;
+            return registry.Definitions[type.FullName];
         }
 
         /// <summary>
@@ -162,3 +193,4 @@ namespace Rock.Tests.Rest
         #endregion
     }
 }
+#endif

@@ -31,6 +31,11 @@ using System.Web.Http.OData;
 
 using Microsoft.Extensions.DependencyInjection;
 
+#if REVIEW_NET
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
+#endif
+
 using Rock.Configuration;
 using Rock.Data;
 using Rock.Model;
@@ -56,8 +61,12 @@ namespace Rock.Rest
     /// Supports ODataV3 Queries and ODataRouting
     /// </summary>
     /// <seealso cref="System.Web.Http.ApiController" />
+#if REVIEW_NET
+    public class ApiControllerBase : ControllerBase
+#else
     [ODataRouting]
     public class ApiControllerBase : ApiController
+#endif
     {
         /// <summary>
         /// Gets the rock request context that describes the current request
@@ -67,6 +76,9 @@ namespace Rock.Rest
         /// The rock request context that describes the current request
         /// being made.
         /// </value>
+#if REVIEW_NET
+        public RockRequestContext RockRequestContext => RockRequestContextAccessor.Current;
+#else
         public RockRequestContext RockRequestContext { get; private set; }
 
         /// <inheritdoc/>
@@ -79,6 +91,7 @@ namespace Rock.Rest
 
             return base.ExecuteAsync( controllerContext, cancellationToken );
         }
+#endif
 
         /// <summary>
         /// Gets the currently logged in Person
@@ -90,42 +103,46 @@ namespace Rock.Rest
         }
 
         /// <summary>
-        /// Gets the currently logged in Person
+        /// Gets the currently logged in Person.
         /// </summary>
+        /// <remarks>
+        /// Resolves the current person from the request's
+        /// <see cref="RockRequestContext"/>, which is the canonical authority
+        /// under the PersonSession model. The legacy `rckipid=`
+        /// identity-prefix branch is gone (under the new model the `.ROCK`
+        /// cookie no longer embeds the rckipid in the identity name; the
+        /// user-token flow is handled by
+        /// `PersonSessionService.ProcessImpersonationToken`, which converts
+        /// the token into a UserToken `PersonSession` and a standard
+        /// new-format cookie). A separate manual follow-up updates
+        /// `RockRequestContext.CurrentPerson` to source from the resolved
+        /// `PersonSession` rather than from `CurrentUser?.Person`, after
+        /// which this method works correctly for all session types including
+        /// UserToken sessions that have no concrete `UserLogin`.
+        /// </remarks>
         /// <param name="controller">The ApiController instance that is looking up the current person.</param>
-        /// <param name="rockContext">The rock context.</param>
-        /// <returns></returns>
+        /// <param name="rockContext">The rock context. Retained for signature compatibility; no longer used by this method.</param>
+        /// <returns>The current <see cref="Person"/>, or <c>null</c> when the request is anonymous.</returns>
+#if REVIEW_NETFRAMEWORK
         internal static Rock.Model.Person GetPerson( ApiController controller, RockContext rockContext )
+#else
+        internal static Rock.Model.Person GetPerson( ControllerBase controller, RockContext rockContext )
+#endif
         {
+#if REVIEW_NETFRAMEWORK
             if ( controller.Request.Properties.Keys.Contains( "Person" ) )
             {
                 return controller.Request.Properties["Person"] as Person;
             }
+#endif
 
-            var principal = controller.ControllerContext.Request.GetUserPrincipal();
-            if ( principal != null && principal.Identity != null )
+            var person = ( controller as ApiControllerBase )?.RockRequestContext?.CurrentPerson;
+            if ( person != null )
             {
-                if ( principal.Identity.Name.StartsWith( "rckipid=" ) )
-                {
-                    var personService = new Model.PersonService( rockContext ?? RockApp.Current.CreateRockContext() );
-                    Rock.Model.Person impersonatedPerson = personService.GetByImpersonationToken( principal.Identity.Name.Substring( 8 ), false, null );
-                    if ( impersonatedPerson != null )
-                    {
-                        return impersonatedPerson;
-                    }
-                }
-                else
-                {
-                    var userLoginService = new Rock.Model.UserLoginService( rockContext ?? RockApp.Current.CreateRockContext() );
-                    var userLogin = userLoginService.GetByUserName( principal.Identity.Name );
-
-                    if ( userLogin != null )
-                    {
-                        var person = userLogin.Person;
-                        controller.Request.Properties.Add( "Person", person );
-                        return userLogin.Person;
-                    }
-                }
+#if REVIEW_NETFRAMEWORK
+                controller.Request.Properties.Add( "Person", person );
+#endif
+                return person;
             }
 
             return null;
@@ -196,6 +213,7 @@ namespace Rock.Rest
         /// <returns><c>true</c> if the current person has access; otherwise, <c>false</c>.</returns>
         protected bool IsCurrentPersonAuthorized( string securityAction )
         {
+#if REVIEW_NETFRAMEWORK
             if ( ActionContext.ActionDescriptor is ReflectedHttpActionDescriptor actionDescriptor )
             {
                 var restGuid = actionDescriptor.MethodInfo.GetCustomAttribute<SystemGuid.RestActionGuidAttribute>()?.Guid;
@@ -207,6 +225,16 @@ namespace Rock.Rest
                     return restAction?.IsAuthorized( securityAction, RockRequestContext.CurrentPerson ) ?? false;
                 }
             }
+#else
+            var restGuid = ControllerContext.ActionDescriptor.MethodInfo.GetCustomAttribute<SystemGuid.RestActionGuidAttribute>()?.Guid;
+
+            if ( restGuid.HasValue )
+            {
+                var restAction = RestActionCache.Get( restGuid.Value );
+
+                return restAction?.IsAuthorized( securityAction, RockRequestContext.CurrentPerson ) ?? false;
+            }
+#endif
 
             return false;
         }
@@ -488,11 +516,16 @@ namespace Rock.Rest
         /// <returns><c>true</c> if the entity is tracked by the context; otherwise <c>false</c>.</returns>
         private static bool IsTrackedEntity( object entity, DbContext context )
         {
+#if REVIEW_NETFRAMEWORK
             return context != null && context.Entry( entity ).State != System.Data.Entity.EntityState.Detached;
+#else
+            return context != null && context.Entry( entity ).State != Microsoft.EntityFrameworkCore.EntityState.Detached;
+#endif
         }
 
         #region .NET Core compatible methods
 
+#if REVIEW_NETFRAMEWORK
         /// <summary>
         /// Returns a response object to indicate that no content was generated.
         /// </summary>
@@ -537,6 +570,7 @@ namespace Rock.Rest
 
             return new NegotiatedContentResult<HttpError>( HttpStatusCode.InternalServerError, error, this );
         }
+#endif
 
         #endregion
     }

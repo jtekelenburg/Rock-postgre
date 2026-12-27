@@ -128,6 +128,7 @@ namespace Rock.Field.Types
 
         private Dictionary<Guid, Rock.Model.Attribute> GetContextAttributes()
         {
+#if REVIEW_NETFRAMEWORK
             var httpContext = System.Web.HttpContext.Current;
             if ( httpContext != null && httpContext.Items != null )
             {
@@ -139,6 +140,7 @@ namespace Rock.Field.Types
                     return workflowAttributes.Concat( activityAttributes ).ToDictionary( x => x.Key, x => x.Value );
                 }
             }
+#endif
 
             return null;
         }
@@ -271,21 +273,6 @@ namespace Rock.Field.Types
                     ( ( RockTextBox ) controls[0] ).Text = configurationValues[ATTRIBUTE_FIELD_TYPES_KEY].Value;
                 }
             }
-        }
-
-        /// <summary>
-        /// Returns the field's current value(s)
-        /// </summary>
-        /// <param name="parentControl">The parent control.</param>
-        /// <param name="value">Information about the value</param>
-        /// <param name="configurationValues">The configuration values.</param>
-        /// <param name="condensed">Flag indicating if the value should be condensed (i.e. for use in a grid column)</param>
-        /// <returns></returns>
-        public override string FormatValue( Control parentControl, string value, Dictionary<string, ConfigurationValue> configurationValues, bool condensed )
-        {
-            return !condensed
-                ? GetTextValue( value, configurationValues.ToDictionary( cv => cv.Key, cv => cv.Value.Value ) )
-                : GetCondensedTextValue( value, configurationValues.ToDictionary( cv => cv.Key, cv => cv.Value.Value ) );
         }
 
         /// <summary>

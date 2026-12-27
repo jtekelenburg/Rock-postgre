@@ -18,6 +18,8 @@
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 using Rock.AI.Agent.Tests.TestFramework;
+using Rock.Tests.Shared.TestFramework;
+using Rock.Utility;
 
 namespace Rock.AI.Agent.Tests
 {
@@ -41,6 +43,22 @@ namespace Rock.AI.Agent.Tests
         public static void Initialize( TestContext context )
         {
             SqlServerSpatialSupport.EnsureNativeAssembliesLoaded();
+
+#if NET
+            /*
+                12/26/26 - CLAUDE
+
+                IdHasher is a process-wide singleton. On .NET it reads its salt
+                from RockApp.Current the first time it is used. If a test that
+                has no RockApp uses it first, its static constructor throws, and
+                then it throws for every later test too. So it is created here,
+                while a RockApp is available.
+
+                Reason: Keep test order from breaking IdHasher on .NET.
+            */
+            using var scope = TestHelper.CreateScopedRockApp();
+            _ = IdHasher.Instance;
+#endif
         }
     }
 }

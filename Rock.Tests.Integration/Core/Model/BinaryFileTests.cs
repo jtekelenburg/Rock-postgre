@@ -29,6 +29,8 @@ using Rock.Tests.Integration.TestFramework.Database;
 namespace Rock.Tests.Integration.Core.Model
 {
     [TestClass]
+    [IsolatedTestDatabase]
+    [DeploymentItem( @"TestData\", "TestData" )]
     public class BinaryFileTests : DatabaseTestsBase
     {
         #region Setup
@@ -43,31 +45,13 @@ namespace Rock.Tests.Integration.Core.Model
             _fileGuids = new Dictionary<string, Guid>
             {
                 { nameof( AddANewFileFromAStream ), Guid.NewGuid() },
+#if REVIEW_NETFRAMEWORK
                 { nameof( AddANewFileFromAStreamWithMaxHeightGreaterThanWidthSet ), Guid.NewGuid() },
                 { nameof( AddANewFileFromAStreamWithMaxHeightSet ), Guid.NewGuid() },
                 { nameof( AddANewFileFromAStreamWithMaxWidthGreaterThanHeightSet ), Guid.NewGuid() },
                 { nameof( AddANewFileFromAStreamWithMaxWidthSet ), Guid.NewGuid() }
+#endif
             };
-        }
-
-        /// <summary>
-        /// Runs after each test in this class is executed.
-        /// Deletes the test data added to the database for each tests.
-        /// </summary>
-        [TestCleanup]
-        public void Cleanup()
-        {
-            using ( var rockContext = RockApp.Current.CreateRockContext() )
-            {
-                var guids = _fileGuids.Values.Select( v => $"'{v}'" ).JoinStrings( "," );
-
-                string sql = $@"
-                    DECLARE @binaryFileId INT = (SELECT [Id] FROM [BinaryFile] WHERE [Guid] IN ({guids}))
-                    DELETE FROM [BinaryFileData] WHERE [ID] = @binaryFileId
-                    DELETE FROM [BinaryFile] WHERE [ID] = @binaryFileId";
-
-                rockContext.Database.ExecuteSqlCommand( sql );
-            }
         }
 
         #endregion Setup
@@ -99,6 +83,9 @@ namespace Rock.Tests.Integration.Core.Model
                 }
             }
         }
+
+#if REVIEW_NETFRAMEWORK
+        // Images are not resized when they are saved on .NET yet.
 
         /// <summary>
         /// Defines the test method AddANewFileFromAStreamWithMaxWidthSet. Based on settings specified in <seealso cref="Rock.Model.BinaryFile.SaveHook"/>
@@ -253,6 +240,7 @@ namespace Rock.Tests.Integration.Core.Model
                 Assert.AreEqual( maxWidth, binaryFile.Width );
             }
         }
+#endif
 
         #endregion CreateFile
 

@@ -16,7 +16,11 @@
 //
 using System;
 using System.Collections.Generic;
+#if NET
+using DbGeography = NetTopologySuite.Geometries.Geometry;
+#else
 using System.Data.Entity.Spatial;
+#endif
 using System.Linq;
 
 using Rock.Address;
@@ -312,14 +316,38 @@ namespace Rock.Model
         /// <param name="point">A <see cref="System.Data.Entity.Spatial.DbGeography"/> object
         ///     representing the GeoPoint for the location.</param>
         /// <returns>The first <see cref="Rock.Model.Location"/> that matches the specified GeoPoint.</returns>
+#if REVIEW_NET
+        public Location GetByGeoPoint( NetTopologySuite.Geometries.Point point )
+#else
         public Location GetByGeoPoint( DbGeography point )
+#endif
         {
+#if REVIEW_NET
+            /*
+                12/22/26 - CLAUDE
+
+                WKTReader does not set a coordinate system, so the shape would be sent to
+                SQL Server with an SRID of 0, which is not valid for a geography. DbGeography
+                on .NET Framework uses 4326 by default.
+
+                Reason: SQL Server needs a valid SRID on geography values.
+            */
+            if ( point != null && point.SRID <= 0 )
+            {
+                point.SRID = 4326;
+            }
+
+#endif
             // get the first address that has a GeoPoint the value
             // use the 'Where Max(ID)' trick instead of TOP 1 to optimize SQL performance
             var qryWhere = Queryable()
                 .Where( a =>
                     a.GeoPoint != null &&
+#if REVIEW_NET
+                    a.GeoPoint.EqualsTopologically( point ) );
+#else
                     a.GeoPoint.SpatialEquals( point ) );
+#endif
 
             var result = Queryable().Where( a => a.Id == qryWhere.Max( b => b.Id ) ).FirstOrDefault();
 
@@ -352,14 +380,30 @@ namespace Rock.Model
         /// <param name="fence">A <see cref="System.Data.Entity.Spatial.DbGeography"/> object that
         ///  represents the GeoFence of the location to retrieve.</param>
         /// <returns>The <see cref="Rock.Model.Location"/> for the specified GeoFence. </returns>
+#if REVIEW_NET
+        public Location GetByGeoFence( NetTopologySuite.Geometries.Polygon fence )
+#else
         public Location GetByGeoFence( DbGeography fence )
+#endif
         {
+#if REVIEW_NET
+            // See the engineering note in GetByGeoPoint.
+            if ( fence != null && fence.SRID <= 0 )
+            {
+                fence.SRID = 4326;
+            }
+
+#endif
             // get the first address that has the GeoFence value
             // use the 'Where Max(ID)' trick instead of TOP 1 to optimize SQL performance
             var qryWhere = Queryable()
                 .Where( a =>
                     a.GeoFence != null &&
+#if REVIEW_NET
+                    a.GeoFence.EqualsTopologically( fence ) );
+#else
                     a.GeoFence.SpatialEquals( fence ) );
+#endif
 
             var result = Queryable().Where( a => a.Id == qryWhere.Max( b => b.Id ) ).FirstOrDefault();
 
@@ -516,7 +560,7 @@ namespace Rock.Model
             string country = location.Country;
             string postalCode = location.PostalCode;
             string barcode = location.Barcode;
-            DbGeography geoPoint = location.GeoPoint;
+            var geoPoint = location.GeoPoint;
 
             // Try each of the verification services that were found through MEF
             foreach ( var service in Rock.Address.VerificationContainer.Instance.Components )
@@ -930,7 +974,9 @@ namespace Rock.Model
                 location.IsActive = isActive;
 
                 this.Context.SaveChanges();
+#if NETFRAMEWORK
                 Rock.CheckIn.KioskDevice.Clear();
+#endif
             }
         }
     }

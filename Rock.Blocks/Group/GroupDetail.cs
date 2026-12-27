@@ -625,8 +625,19 @@ namespace Rock.Blocks.Group
                 return new BreadCrumbResult { BreadCrumbs = new List<IBreadCrumb> { addCrumb } };
             }
 
-            var info = new GroupService( RockContext ).GetSelect( key, g => new { g.Name, g.Id } );
+            var info = new GroupService( RockContext ).Get( key, !PageCache.Layout.Site.DisablePredictableIds );
             if ( info == null )
+            {
+                return new BreadCrumbResult { BreadCrumbs = new List<IBreadCrumb>() };
+            }
+
+            // The crumb shows the group's name, so it follows the same rule the
+            // block uses before it shows the group.
+            var currentPerson = RequestContext?.CurrentPerson;
+            var isGroupViewable = BlockCache.IsAuthorized( Authorization.EDIT, currentPerson )
+                || info.IsAuthorized( Authorization.VIEW, currentPerson );
+
+            if ( !isGroupViewable )
             {
                 return new BreadCrumbResult { BreadCrumbs = new List<IBreadCrumb>() };
             }
@@ -636,7 +647,7 @@ namespace Rock.Blocks.Group
                 [PageParameterKey.GroupId] = Rock.Utility.IdHasher.Instance.GetHash( info.Id )
             };
             var breadCrumbPageRef = new PageReference( pageReference.PageId, 0, pageParameters );
-            var breadCrumb = new BreadCrumbLink( info.Name, breadCrumbPageRef );
+            var breadCrumb = new BreadCrumbLink( info.Name.EncodeHtml(), breadCrumbPageRef );
 
             return new BreadCrumbResult
             {
@@ -1674,6 +1685,7 @@ namespace Rock.Blocks.Group
                 Reason: Scope KioskDevice invalidation to attendance-taking
                 group types.
             */
+#if REVIEW_NETFRAMEWORK
             if ( checkinDataUpdated )
             {
                 var groupTypeCacheForKiosk = GetGroupTypeCache( entity );
@@ -1682,6 +1694,7 @@ namespace Rock.Blocks.Group
                     Rock.CheckIn.KioskDevice.Clear();
                 }
             }
+#endif
 
             var saveReturnUrl = PageParameter( PageParameterKey.ReturnUrl );
             if ( PageCache.Layout.Site.IsSafeRedirectUrl( saveReturnUrl, RequestContext.RequestUri ) )
@@ -4430,11 +4443,19 @@ namespace Rock.Blocks.Group
                         return currentLocation;
                     }
 
+#if REVIEW_NETFRAMEWORK
                     System.Data.Entity.Spatial.DbGeography point;
                     try
                     {
                         point = System.Data.Entity.Spatial.DbGeography.FromText( wkt );
                     }
+#else
+                    NetTopologySuite.Geometries.Point point;
+                    try
+                    {
+                        point = new NetTopologySuite.IO.WKTReader().Read( wkt ) as NetTopologySuite.Geometries.Point;
+                    }
+#endif
                     catch
                     {
                         // The picker emits invalid WKT for empty or partial
@@ -4458,11 +4479,19 @@ namespace Rock.Blocks.Group
                         return currentLocation;
                     }
 
+#if REVIEW_NETFRAMEWORK
                     System.Data.Entity.Spatial.DbGeography fence;
                     try
                     {
                         fence = System.Data.Entity.Spatial.DbGeography.PolygonFromText( wkt, System.Data.Entity.Spatial.DbGeography.DefaultCoordinateSystemId );
                     }
+#else
+                    NetTopologySuite.Geometries.Polygon fence;
+                    try
+                    {
+                        fence = new NetTopologySuite.IO.WKTReader().Read( wkt ) as NetTopologySuite.Geometries.Polygon;
+                    }
+#endif
                     catch
                     {
                         return null;

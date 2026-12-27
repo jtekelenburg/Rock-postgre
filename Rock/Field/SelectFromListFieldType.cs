@@ -76,6 +76,7 @@ namespace Rock.Field.Types
             return clientValues;
         }
 
+#if NETFRAMEWORK
         /// <summary>
         /// Creates the HTML controls required to configure this type of field
         /// </summary>
@@ -151,6 +152,7 @@ namespace Rock.Field.Types
                 tbRepeatColumns.Visible = !cbEnhanced.Checked;
             }
         }
+#endif
 
         #endregion Configuration
 
@@ -173,17 +175,10 @@ namespace Rock.Field.Types
                 .AsDelimited( ", " );
         }
 
-        /// <summary>
-        /// Returns the field's current value(s)
-        /// </summary>
-        /// <param name="parentControl">The parent control.</param>
-        /// <param name="value">Information about the value</param>
-        /// <param name="configurationValues">The configuration values.</param>
-        /// <param name="condensed">Flag indicating if the value should be condensed (i.e. for use in a grid column)</param>
-        /// <returns></returns>
-        public override string FormatValue( System.Web.UI.Control parentControl, string value, Dictionary<string, ConfigurationValue> configurationValues, bool condensed )
+        /// <inheritdoc/>
+        public override string FormatValue( string privateValue, Dictionary<string, string> privateConfigurationValues, bool condensed )
         {
-            return GetTextValue( value, configurationValues.ToDictionary( k => k.Key, k => k.Value.Value ) );
+            return GetTextValue( privateValue, privateConfigurationValues );
         }
 
         #endregion
@@ -253,6 +248,7 @@ namespace Rock.Field.Types
             return GetListSource( configurationValues );
         }
 
+#if NETFRAMEWORK
         /// <summary>
         /// Creates the control(s) necessary for prompting user for a new value
         /// </summary>
@@ -355,6 +351,7 @@ namespace Rock.Field.Types
                 }
             }
         }
+#endif
 
         #endregion
 
@@ -374,6 +371,7 @@ namespace Rock.Field.Types
             }
         }
 
+#if NETFRAMEWORK
         /// <summary>
         /// Gets the filter value control.
         /// </summary>
@@ -438,6 +436,7 @@ namespace Rock.Field.Types
                 ( ( RockDropDownList ) control ).SetValue( value );
             }
         }
+#endif
 
         /// <summary>
         /// Formats the filter value value.

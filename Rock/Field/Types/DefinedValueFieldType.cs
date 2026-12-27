@@ -28,6 +28,7 @@ using Rock.Attribute;
 using Rock.Configuration;
 using Rock.Data;
 using Rock.Model;
+using Rock.Net;
 using Rock.Reporting;
 using Rock.Security.SecurityGrantRules;
 using Rock.Security;
@@ -142,6 +143,14 @@ namespace Rock.Field.Types
                     var selectableValues = ConvertDelimitedIdsToGuids( privateConfigurationValues[SELECTABLE_VALUES_KEY], id => DefinedValueCache.Get( id )?.Guid );
                     publicConfigurationValues[SELECTABLE_VALUES_PUBLIC_KEY] = selectableValues;
                 }
+            }
+
+            // Only show the add button to people who are allowed to add values.
+            if ( usage == ConfigurationValueUsage.Edit
+                && publicConfigurationValues.ContainsKey( ALLOW_ADDING_NEW_VALUES_KEY )
+                && ( definedType == null || !IsCurrentPersonAllowedToAddValues( definedType.Id ) ) )
+            {
+                publicConfigurationValues[ALLOW_ADDING_NEW_VALUES_KEY] = false.ToString();
             }
 
             // Get the list of values that can be selected.
@@ -298,6 +307,33 @@ namespace Rock.Field.Types
             }
 
             return formattedValue.Truncate( CondensedTruncateLength );
+        }
+
+        /// <inheritdoc/>
+        public override object SortValue( string privateValue, Dictionary<string, string> privateConfigurationValues )
+        {
+            if ( !string.IsNullOrWhiteSpace( privateValue ) )
+            {
+                bool useDescription = false;
+                if ( privateConfigurationValues != null &&
+                     privateConfigurationValues.ContainsKey( DISPLAY_DESCRIPTION ) &&
+                     privateConfigurationValues[DISPLAY_DESCRIPTION].AsBoolean() )
+                {
+                    useDescription = true;
+                }
+
+                // if there are multiple defined values, just pick the first one as the sort value
+                Guid guid = privateValue.Split( new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries ).AsGuidList().FirstOrDefault();
+                var definedValue = DefinedValueCache.Get( guid );
+                if ( definedValue != null )
+                {
+                    // sort by Order then Description/Value (using a padded string)
+                    var sortValue = definedValue.Order.ToString().PadLeft( 10 ) + "," + ( useDescription && definedValue.Description.IsNotNullOrWhiteSpace() ? definedValue.Description : definedValue.Value );
+                    return sortValue;
+                }
+            }
+
+            return base.SortValue( privateValue, privateConfigurationValues );
         }
 
         #endregion
@@ -747,10 +783,24 @@ namespace Rock.Field.Types
             var definedTypeId = privateConfigurationValues.GetValueOrDefault( DEFINED_TYPE_KEY, "" ).AsIntegerOrNull();
             var allowAdding = privateConfigurationValues.GetValueOrNull( ALLOW_ADDING_NEW_VALUES_KEY ).AsBooleanOrNull() ?? false;
 
-            if ( definedTypeId.HasValue && allowAdding )
+            if ( definedTypeId.HasValue && allowAdding && IsCurrentPersonAllowedToAddValues( definedTypeId.Value ) )
             {
                 grant.AddRule( new AddDefinedValueToTypeGrantRule( definedTypeId.Value ) );
             }
+        }
+
+        /// <summary>
+        /// Determines whether the person making the current request may add new values to the defined type, which
+        /// requires Edit permission on it.
+        /// </summary>
+        /// <param name="definedTypeId">The defined type identifier.</param>
+        /// <returns><c>true</c> if the current person may add new values; otherwise <c>false</c>.</returns>
+        private static bool IsCurrentPersonAllowedToAddValues( int definedTypeId )
+        {
+            var definedType = DefinedTypeCache.Get( definedTypeId );
+            var currentPerson = RockRequestContextAccessor.Current?.CurrentPerson;
+
+            return definedType != null && definedType.IsAuthorized( Authorization.EDIT, currentPerson );
         }
 
         #endregion
@@ -1109,54 +1159,6 @@ namespace Rock.Field.Types
                     }
                 }
             }
-        }
-
-        /// <summary>
-        /// Returns the field's current value(s)
-        /// </summary>
-        /// <param name="parentControl">The parent control.</param>
-        /// <param name="value">Information about the value</param>
-        /// <param name="configurationValues">The configuration values.</param>
-        /// <param name="condensed">Flag indicating if the value should be condensed (i.e. for use in a grid column)</param>
-        /// <returns></returns>
-        public override string FormatValue( Control parentControl, string value, Dictionary<string, ConfigurationValue> configurationValues, bool condensed )
-        {
-            return !condensed
-                ? GetTextValue( value, configurationValues.ToDictionary( cv => cv.Key, cv => cv.Value.Value ) )
-                : GetCondensedTextValue( value, configurationValues.ToDictionary( cv => cv.Key, cv => cv.Value.Value ) );
-        }
-
-        /// <summary>
-        /// Returns the value that should be used for sorting, using the most appropriate datatype
-        /// </summary>
-        /// <param name="parentControl">The parent control.</param>
-        /// <param name="value">The value.</param>
-        /// <param name="configurationValues">The configuration values.</param>
-        /// <returns></returns>
-        public override object SortValue( System.Web.UI.Control parentControl, string value, Dictionary<string, ConfigurationValue> configurationValues )
-        {
-            if ( !string.IsNullOrWhiteSpace( value ) )
-            {
-                bool useDescription = false;
-                if ( configurationValues != null &&
-                     configurationValues.ContainsKey( DISPLAY_DESCRIPTION ) &&
-                     configurationValues[DISPLAY_DESCRIPTION].Value.AsBoolean() )
-                {
-                    useDescription = true;
-                }
-
-                // if there are multiple defined values, just pick the first one as the sort value
-                Guid guid = value.Split( new char[] { ',' }, StringSplitOptions.RemoveEmptyEntries ).AsGuidList().FirstOrDefault();
-                var definedValue = DefinedValueCache.Get( guid );
-                if ( definedValue != null )
-                {
-                    // sort by Order then Description/Value (using a padded string)
-                    var sortValue = definedValue.Order.ToString().PadLeft( 10 ) + "," + ( useDescription && definedValue.Description.IsNotNullOrWhiteSpace() ? definedValue.Description : definedValue.Value );
-                    return sortValue;
-                }
-            }
-
-            return base.SortValue( parentControl, value, configurationValues );
         }
 
         /// <summary>

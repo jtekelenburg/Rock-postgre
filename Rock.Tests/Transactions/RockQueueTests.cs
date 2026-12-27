@@ -16,9 +16,12 @@
 //
 using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
 
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
+using Rock.Model;
 using Rock.Transactions;
 
 namespace Rock.Tests.Transactions
@@ -48,8 +51,8 @@ namespace Rock.Tests.Transactions
             RockQueue.Enqueue( new ThrowingTransaction { Marker = MarkerValue } );
             RockQueue.Drain( e => errors.Add( e ) );
 
-            Assert.AreEqual( 1, errors.Count );
-            StringAssert.Contains( errors[0].Message, nameof( ThrowingTransaction ) );
+            Assert.HasCount( 1, errors );
+            Assert.Contains( nameof( ThrowingTransaction ), errors[0].Message );
             Assert.IsInstanceOfType( errors[0].InnerException, typeof( InvalidOperationException ) );
         }
 
@@ -61,8 +64,80 @@ namespace Rock.Tests.Transactions
             RockQueue.Enqueue( new ThrowingTransaction { Marker = MarkerValue } );
             RockQueue.Drain( e => errors.Add( e ) );
 
-            Assert.AreEqual( 1, errors.Count );
-            Assert.IsFalse( errors[0].Message.Contains( MarkerValue ), "The error message should not contain the transaction contents." );
+            Assert.HasCount( 1, errors );
+            Assert.DoesNotContain( MarkerValue, errors[0].Message, "The error message should not contain the transaction contents." );
+        }
+
+        [TestMethod]
+        [DataRow( false )]
+        [DataRow( true )]
+        public void Clear_WithAggregateTransaction_DiscardsItsItem( bool useFastQueue )
+        {
+            var processedItems = new List<string>();
+
+            RockQueue.Enqueue( new RecordingTransaction( ("discarded", processedItems) ), useFastQueue );
+            RockQueue.Clear();
+            RockQueue.Enqueue( new RecordingTransaction( ("kept", processedItems) ) );
+            RockQueue.Drain( e => throw e );
+
+            CollectionAssert.AreEqual( new[] { "kept" }, processedItems );
+        }
+
+        [TestMethod]
+        public void Clear_WithAggregateAsyncTransaction_DiscardsItsItem()
+        {
+            var processedItems = new List<string>();
+
+            RockQueue.Enqueue( new RecordingAsyncTransaction( ("discarded", processedItems) ) );
+            RockQueue.Clear();
+            RockQueue.Enqueue( new RecordingAsyncTransaction( ("kept", processedItems) ) );
+            RockQueue.Drain( e => throw e );
+
+            CollectionAssert.AreEqual( new[] { "kept" }, processedItems );
+        }
+
+        /// <summary>
+        /// With nothing left to process, these return before they use the
+        /// database, which does not exist in unit tests.
+        /// </summary>
+        [TestMethod]
+        public void Clear_WithTransactionThatStoresItsOwnItems_LeavesNothingToProcess()
+        {
+            var historyTransaction = new SaveHistoryTransaction( new List<History> { new History() } );
+            var dataViewTransaction = new UpdateDataViewStatisticsTransaction( new UpdateDataViewStatisticsTransaction.DataViewInfo { DataViewId = 1 } );
+
+            RockQueue.Clear();
+
+            historyTransaction.Execute();
+            dataViewTransaction.Execute();
+        }
+
+        private class RecordingTransaction : AggregateTransaction<(string Name, List<string> ProcessedItems)>
+        {
+            public RecordingTransaction( (string Name, List<string> ProcessedItems) item )
+                : base( item )
+            {
+            }
+
+            protected override void Execute( IList<(string Name, List<string> ProcessedItems)> items )
+            {
+                items.ToList().ForEach( i => i.ProcessedItems.Add( i.Name ) );
+            }
+        }
+
+        private class RecordingAsyncTransaction : AggregateAsyncTransaction<(string Name, List<string> ProcessedItems)>
+        {
+            public RecordingAsyncTransaction( (string Name, List<string> ProcessedItems) item )
+                : base( item )
+            {
+            }
+
+            protected override Task ExecuteAsync( IList<(string Name, List<string> ProcessedItems)> items )
+            {
+                items.ToList().ForEach( i => i.ProcessedItems.Add( i.Name ) );
+
+                return Task.CompletedTask;
+            }
         }
 
         public class ThrowingTransaction : ITransaction

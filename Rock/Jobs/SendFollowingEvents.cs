@@ -60,6 +60,24 @@ namespace Rock.Jobs
         {
         }
 
+        /// <inheritdoc/>
+        public override string GetAgentInstructions()
+        {
+            return """
+                Emails people about events for the people and groups they follow, such as a birthday. It records each notice so the same event is not sent twice.
+
+                Settings:
+                - EmailTemplate: Guid of a system communication, from ListSystemCommunications.
+                - EligibleFollowers: Guid of the group whose active members can get these emails, from ListGroups.
+
+                Example settings (replace each Guid that starts with 00000000 with a real one):
+                [
+                    { "key": "EmailTemplate", "value": "00000000-0000-0000-0000-000000000001" },
+                    { "key": "EligibleFollowers", "value": "00000000-0000-0000-0000-000000000002" }
+                ]
+                """;
+        }
+
         /// <inheritdoc cref="RockJob.Execute()" />
         public override void Execute()
         {
@@ -304,7 +322,11 @@ namespace Rock.Jobs
                                             catch ( Exception ex )
                                             {
                                                 exceptionMsgs.Add( string.Format( "An exception occurred calculating events for the '{0}' following type:{1}    {2}", eventType.Name, Environment.NewLine, ex.Messages().AsDelimited( Environment.NewLine + "   " ) ) );
+#if REVIEW_NETFRAMEWORK
                                                 ExceptionLogService.LogException( ex, System.Web.HttpContext.Current );
+#else
+                                                ExceptionLogService.LogException( ex );
+#endif
                                             }
                                         }
                                     }
@@ -414,7 +436,11 @@ namespace Rock.Jobs
                             catch ( Exception ex )
                             {
                                 exceptionMsgs.Add( string.Format( "An exception occurred sending event notice to '{0}':{1}    {2}", person.FullName, Environment.NewLine, ex.Messages().AsDelimited( Environment.NewLine + "   " ) ) );
+#if REVIEW_NETFRAMEWORK
                                 ExceptionLogService.LogException( ex, System.Web.HttpContext.Current );
+#else
+                                ExceptionLogService.LogException( ex );
+#endif
                             }
                         }
                     }

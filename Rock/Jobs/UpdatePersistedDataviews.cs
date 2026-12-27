@@ -78,6 +78,22 @@ namespace Rock.Jobs
         {
         }
 
+        /// <inheritdoc/>
+        public override string GetAgentInstructions()
+        {
+            return """
+                Rebuilds the saved results of persisted data views that are due. It sends no messages.
+
+                Settings:
+                - SqlCommandTimeout: seconds a SQL command may run. Blank uses 300.
+
+                Example settings:
+                [
+                    { "key": "SqlCommandTimeout", "value": "300" }
+                ]
+                """;
+        }
+
         /// <inheritdoc cref="RockJob.Execute()"/>
         public override void Execute()
         {
@@ -96,7 +112,11 @@ namespace Rock.Jobs
                     .Where( a => a.PersistedScheduleIntervalMinutes.HasValue )
                         .Where( a =>
                             ( a.PersistedLastRefreshDateTime == null )
+#if REVIEW_NETFRAMEWORK
                             || ( System.Data.Entity.SqlServer.SqlFunctions.DateAdd( "mi", a.PersistedScheduleIntervalMinutes.Value, a.PersistedLastRefreshDateTime.Value ) < currentDateTime ) )
+#else
+                            || ( a.PersistedLastRefreshDateTime.Value.AddMinutes( a.PersistedScheduleIntervalMinutes.Value ) < currentDateTime ) )
+#endif
                         .Select( a => a.Id )
                         .ToList();
 

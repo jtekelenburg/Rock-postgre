@@ -756,9 +756,11 @@ public partial class PrayerSkillTests
     /// </summary>
     private static void SetupPrayerRequestCreate( RockContext rockContext )
     {
+#if NETFRAMEWORK
         Mock.Get( rockContext.Set<PrayerRequest>() )
             .Setup( m => m.Create() )
             .Returns( () => new PrayerRequest() );
+#endif
 
         rockContext.Set<GroupType>().Add( new GroupType
         {

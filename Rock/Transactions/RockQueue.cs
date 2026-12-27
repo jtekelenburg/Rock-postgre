@@ -102,9 +102,11 @@ namespace Rock.Transactions
                 // to shut it down later.
                 _fastQueueTokenSource = new CancellationTokenSource();
 
+                // Background thread so it never keeps the process alive at shutdown.
                 var thread = new Thread( ProcessFastQueue )
                 {
-                    Name = "Rock Fast Queue"
+                    Name = "Rock Fast Queue",
+                    IsBackground = true
                 };
 
                 thread.Start( _fastQueueTokenSource.Token );
@@ -411,11 +413,32 @@ namespace Rock.Transactions
         /// </summary>
         internal static void Clear()
         {
-            while ( _standardTransactionQueue.TryDequeue( out _ ) )
-                ;
+            while ( _standardTransactionQueue.TryDequeue( out var transaction ) )
+            {
+                ( transaction as IQueuedTransaction )?.OnDiscard();
+            }
 
-            while ( _fastTransactionQueue.TryDequeue( out _ ) )
-                ;
+            while ( _fastTransactionQueue.TryDequeue( out var transaction ) )
+            {
+                ( transaction as IQueuedTransaction )?.OnDiscard();
+            }
+
+            /*
+                12/26/26 - CLAUDE
+
+                These transactions keep what they will process in a static queue
+                of their own, which is filled when they are created. If only the
+                transactions are removed, the next one of the same type also
+                processes what the removed ones left behind. In the integration
+                tests that wrote rows from an earlier test to a database where
+                the records they point to no longer exist.
+
+                Reason: Clearing the queue must also clear what the transactions stored.
+            */
+            IndexEntityTransaction.ClearQueue();
+            InteractionTransaction.ClearQueue();
+            SaveHistoryTransaction.ClearQueue();
+            UpdateDataViewStatisticsTransaction.ClearQueue();
         }
 
         #endregion

@@ -1636,6 +1636,37 @@ namespace Rock.Blocks.Engagement
             return completionMetricsComparison;
         }
 
+        /// <summary>
+        /// Gets the connection request and requester person keys of the grid rows
+        /// the current person may see.
+        /// </summary>
+        /// <param name="allowedEntityKeys">On success, the keys found in the grid rows.</param>
+        /// <param name="errorResult">On failure, the action result to return to the client.</param>
+        /// <returns><c>true</c> if the grid rows were loaded; otherwise <c>false</c>.</returns>
+        private bool TryGetGridEntityKeys( out GridEntityKeys allowedEntityKeys, out BlockActionResult errorResult )
+        {
+            allowedEntityKeys = null;
+            errorResult = null;
+
+            var gridData = ( GetGridData()?.Content as ConnectionsHubGridDataBag )?.GridData;
+
+            if ( gridData == null )
+            {
+                errorResult = ActionBadRequest( "The grid data is not available." );
+                return false;
+            }
+
+            allowedEntityKeys = new GridEntityKeys();
+            GridHelper.AddGridEntityKeys( allowedEntityKeys, gridData, new GridEntityKeyOptions
+            {
+                EntityTypeId = EntityTypeCache.Get<Rock.Model.ConnectionRequest>().Id,
+                RowKeyFieldPaths = new[] { "idKey" },
+                PersonKeyFieldPaths = new[] { "personIdKey" }
+            } );
+
+            return true;
+        }
+
         #endregion Helper Methods
 
         #region Connection Workflow Methods
@@ -1745,7 +1776,10 @@ namespace Rock.Blocks.Engagement
             var qualifierValue = connectionWorkflow.QualifierValue;
             var workTerm = connectionWorkflow.WorkflowType.WorkTerm;
 
-            Task.Run( () =>
+            // Runs with a background copy of the request context so the
+            // workflows and the records they save are credited to the person
+            // who made the change.
+            RequestContext.RunInBackground( () =>
             {
                 foreach ( var requestId in requestIds )
                 {
@@ -2143,12 +2177,12 @@ namespace Rock.Blocks.Engagement
                 ConnectorOptions = connectorOptionsBag,
                 PlacementGroups = placementGroups,
                 Campuses = campusItems,
-                ConnectionOpportunityRequestAttributes = tempConnectionRequest.GetPublicAttributesForEdit( RequestContext.CurrentPerson ),
+                ConnectionOpportunityRequestAttributes = tempConnectionRequest.GetPublicAttributesForEdit( RequestContext.CurrentPerson, false, a => a.IsAuthorized( Authorization.EDIT, RequestContext.CurrentPerson ) ),
 
                 // Also include the pre-rendered edit values so that field types such as Matrix
                 // (whose edit value JSON is derived from their configuration) can render their
                 // inner attributes on a brand-new Connection Request that has no stored values.
-                ConnectionOpportunityRequestAttributeValues = tempConnectionRequest.GetPublicAttributeValuesForEdit( RequestContext.CurrentPerson )
+                ConnectionOpportunityRequestAttributeValues = tempConnectionRequest.GetPublicAttributeValuesForEdit( RequestContext.CurrentPerson, false, a => a.IsAuthorized( Authorization.EDIT, RequestContext.CurrentPerson ) )
             };
         }
 
@@ -2386,8 +2420,8 @@ namespace Rock.Blocks.Engagement
 
             entity.LoadAttributes();
 
-            bag.ConnectionRequestAttributes = entity.GetPublicAttributesForEdit( currentPerson );
-            bag.ConnectionRequestAttributeValues = entity.GetPublicAttributeValuesForEdit( currentPerson );
+            bag.ConnectionRequestAttributes = entity.GetPublicAttributesForEdit( currentPerson, false, a => a.IsAuthorized( Authorization.EDIT, currentPerson ) );
+            bag.ConnectionRequestAttributeValues = entity.GetPublicAttributeValuesForEdit( currentPerson, false, a => a.IsAuthorized( Authorization.EDIT, currentPerson ) );
 
             if ( entity.AssignedGroup != null )
             {
@@ -2643,7 +2677,7 @@ namespace Rock.Blocks.Engagement
             box.IfValidProperty( nameof( box.Bag.ConnectionRequestAttributeValues ), () =>
             {
                 entity.LoadAttributes( RockContext );
-                entity.SetPublicAttributeValues( box.Bag.ConnectionRequestAttributeValues, RequestContext.CurrentPerson );
+                entity.SetPublicAttributeValues( box.Bag.ConnectionRequestAttributeValues, RequestContext.CurrentPerson, false, a => a.IsAuthorized( Authorization.EDIT, RequestContext.CurrentPerson ) );
             } );
 
             return true;
@@ -3270,7 +3304,7 @@ namespace Rock.Blocks.Engagement
             // ConnectionOpportunity.ConnectionType is eager-loaded because the per-type auth
             // check below reads EnableRequestSecurity off the nav property. Callers that need
             // additional includes layer them on via queryModifier.
-            var query = new ConnectionRequestService( RockContext ).GetByIds( requestIds )
+            IQueryable<ConnectionRequest> query = new ConnectionRequestService( RockContext ).GetByIds( requestIds )
                 .Where( c => allowedConnectionTypeIds.Contains( c.ConnectionTypeId ) )
                 .Include( r => r.ConnectionOpportunity.ConnectionType );
 
@@ -3692,6 +3726,20 @@ namespace Rock.Blocks.Engagement
         }
 
         /// <summary>
+        /// Gets a security grant token that lets the badge list render the requester's badges.
+        /// </summary>
+        /// <param name="requester">The person who submitted the connection request being viewed.</param>
+        /// <returns>A security grant token giving VIEW access to the requester, for the badge list.</returns>
+        private string GetRequesterBadgeGrantToken( Rock.Model.Person requester )
+        {
+            var securityGrant = new Rock.Security.SecurityGrant();
+
+            securityGrant.AddRule( new Rock.Security.SecurityGrantRules.EntitySecurityGrantRule( requester.TypeId, requester.Id ) );
+
+            return securityGrant.ToToken();
+        }
+
+        /// <summary>
         /// Builds the Connection Request Details Bag for the given Connection Request,
         /// containing all data needed to render the request detail panel. This includes
         /// request state and status, requester and connector details, placement group
@@ -3909,7 +3957,8 @@ namespace Rock.Blocks.Engagement
                 ConnectionStatus = connectionStatus,
                 Age = requesterPerson.Age,
                 Gender = requesterPerson.Gender.ToString(),
-                MaritalStatus = maritalStatus
+                MaritalStatus = maritalStatus,
+                BadgeSecurityGrantToken = GetRequesterBadgeGrantToken( requesterPerson )
             };
 
             var additionalRequestSettings = connectionRequest.ConnectionOpportunity.ConnectionType.GetConnectionTypeAdditionalSettings()?.AdditionalRequestsToShow;
@@ -4005,6 +4054,18 @@ namespace Rock.Blocks.Engagement
                     RequesterLastName = r.PersonAlias.Person.LastName
                 } )
                 .ToList();
+
+            /*
+                12/02/2026 - MSE
+
+                Other requests by the same requester or in the same opportunity are listed here with
+                the opportunity, status and connector names. Show only the ones the person may view.
+
+                Reason: Prevent disclosing requests the person has no access to.
+            */
+            var viewableRequestIds = new HashSet<int>( GetViewAuthorizedConnectionRequestIds( additionalRequestsProjection.Select( r => r.RequestId ).ToList() ) );
+
+            additionalRequestsProjection = additionalRequestsProjection.Where( r => viewableRequestIds.Contains( r.RequestId ) ).ToList();
 
             return additionalRequestsProjection.Select( r => new AdditionalRequestBag
             {
@@ -4183,6 +4244,18 @@ namespace Rock.Blocks.Engagement
                         ConnectionStatusName = a.ConnectionRequest.ConnectionStatus.Name
                     } )
                     .ToList();
+
+                /*
+                    12/02/2026 - MSE
+
+                    The full activity list includes activities from other requests of the same
+                    requester. Keep only the ones whose request the person may view.
+
+                    Reason: Prevent disclosing activity notes of requests the person has no access to.
+                */
+                var viewableActivityRequestIds = new HashSet<int>( GetViewAuthorizedConnectionRequestIds( otherRequestActivities.Select( a => a.ConnectionRequestId ).Distinct().ToList() ) );
+
+                otherRequestActivities = otherRequestActivities.Where( a => viewableActivityRequestIds.Contains( a.ConnectionRequestId ) ).ToList();
 
                 entries.AddRange( otherRequestActivities.Select( a => new ActivityEntryBag
                 {
@@ -4558,7 +4631,19 @@ WHERE re.[SourceEntityTypeId] = @SourceEntityTypeId
                     if ( g.Key.CommunicationType == CommunicationType.SMS )
                     {
                         title = "SMS";
-                        content = g.Key.SMSMessage.ResolveMergeFields( mergeFields );
+
+                        /*
+                            12/18/26 - JMH
+
+                            The text message is written by the person who sent it from the request,
+                            so it renders with no Lava commands and with person tokens turned off.
+
+                            Reason: Text message senders are not trusted Lava authors.
+                        */
+                        using ( PersonTokenScope.RestrictTo( null ) )
+                        {
+                            content = g.Key.SMSMessage.ResolveMergeFields( mergeFields, new List<string>() );
+                        }
                     }
                     else
                     {
@@ -7231,6 +7316,19 @@ WHERE 1 = 1" );
                 .Where( o => o.ConnectionTypeId == connectionType.Id )
                 .ToList();
 
+            /*
+                12/02/2026 - MSE
+
+                Opportunity names, campuses, connectors and attributes are returned for every
+                opportunity in the type. Return only the ones the person may view.
+
+                Reason: Prevent disclosing opportunities the person has no access to.
+            */
+            var connectionTypeEntity = new ConnectionTypeService( RockContext ).Get( connectionType.Id );
+            var viewableOpportunityIds = GetViewAuthorizedConnectionOpportunityIds( connectionTypeEntity );
+
+            connectionOpportunities = connectionOpportunities.Where( o => viewableOpportunityIds.Contains( o.Id ) ).ToList();
+
             var transferDetailsBag = new TransferConnectionRequestDetailsBag
             {
                 Statuses = connectionType.OrderedStatuses.ToListItemBagList(),
@@ -7545,6 +7643,19 @@ WHERE 1 = 1" );
                 .Where( o => o.ConnectionTypeId == connectionType.Id )
                 .ToList();
 
+            /*
+                12/02/2026 - MSE
+
+                Opportunity names, campuses, connectors and attributes are returned for every
+                opportunity in the type. Return only the ones the person may view, plus the
+                request's own opportunity so the current selection still resolves.
+
+                Reason: Prevent disclosing opportunities the person has no access to.
+            */
+            var viewableOpportunityIds = GetViewAuthorizedConnectionOpportunityIds( connectionRequest.ConnectionOpportunity.ConnectionType );
+
+            connectionOpportunities = connectionOpportunities.Where( o => viewableOpportunityIds.Contains( o.Id ) || o.Id == connectionRequest.ConnectionOpportunityId ).ToList();
+
             var campuses = connectionOpportunities
                 .SelectMany( o => o.ConnectionOpportunityCampuses )
                 .Where( c => c.Campus != null && c.Campus.IsActive == true )
@@ -7847,7 +7958,14 @@ WHERE 1 = 1" );
                     return ActionBadRequest( "No entity set data was provided." );
                 }
 
-                var rockEntitySet = GridHelper.CreateEntitySet( entitySet );
+                GridEntityKeys allowedEntityKeys = null;
+                if ( entitySet.EntityTypeKey.IsNotNullOrWhiteSpace()
+                    && !TryGetGridEntityKeys( out allowedEntityKeys, out var errorResult ) )
+                {
+                    return errorResult;
+                }
+
+                var rockEntitySet = GridHelper.CreateEntitySet( entitySet, allowedEntityKeys );
 
                 if ( rockEntitySet == null )
                 {
@@ -7880,7 +7998,12 @@ WHERE 1 = 1" );
                 return ActionBadRequest( "No communication data was provided." );
             }
 
-            var rockCommunication = GridHelper.CreateCommunication( communication, RequestContext );
+            if ( !TryGetGridEntityKeys( out var allowedEntityKeys, out var errorResult ) )
+            {
+                return errorResult;
+            }
+
+            var rockCommunication = GridHelper.CreateCommunication( communication, RequestContext, allowedEntityKeys );
 
             if ( rockCommunication == null )
             {
